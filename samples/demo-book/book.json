@@ -50,7 +50,7 @@
    "id": "b5",
    "type": "figure",
    "page": 1,
-   "asset": "assets/demo-fig-1.webp",
+   "src": "assets/demo-fig-1.webp",
    "width": 640,
    "height": 400,
    "caption": "图1-1 流水线三段：识别、结构化、质检（示例）",

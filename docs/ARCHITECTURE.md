@@ -51,7 +51,7 @@ book.json + 题库 ──export_offline──> _dist/（离线静态版，双击
   "blocks": [
     {"id": "b1", "type": "heading", "level": 1, "text": "第1章 示例", "page": 1},
     {"id": "b2", "type": "paragraph", "text": "正文…", "page": 1, "pages": [1, 2]},
-    {"id": "b5", "type": "figure", "page": 1, "asset": "assets/demo-fig-1.webp",
+    {"id": "b5", "type": "figure", "page": 1, "src": "assets/demo-fig-1.webp",
      "width": 640, "height": 400,
      "caption": "图1-1 印刷图注照录", "captionDisplay": true},
     {"id": "b8", "type": "table", "page": 2, "rows": [["列1", "列2"]], "caption": "表1-1 …"},
@@ -71,7 +71,7 @@ book.json + 题库 ──export_offline──> _dist/（离线静态版，双击
 |---|---|---|
 | `heading` | 章/节标题（来自原书标题行） | `level`、`text`、`page` |
 | `paragraph` | 正文段落（跨页续段合并后仍是一个块） | `text`、`page`、`pages`（跨页时） |
-| `figure` | 图版 | `asset`、`width`、`height`、`caption`、`captionDisplay` |
+| `figure` | 图版 | `src`（相对本书 assets/）、`width`、`height`、`caption`、`captionDisplay` |
 | `table` | 表格 | `rows`（二维数组）、`caption` |
 | `note` | 脚注/表注 | `text`、`page`（紧跟所在段落之后） |
 | `caption` | 独立图注块（仅在图注无法并入 figure 时使用） | `text`、`page` |

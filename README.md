@@ -46,7 +46,11 @@ python tools/pipeline.py one "inbox/some-book.pdf"           # 一本全链：�
 python tools/pipeline.py one "inbox/vertical-scan.pdf" --vertical --ear 书名,书名末三字
 python tools/pipeline.py post "books/some-book"              # 只重跑后处理（不重新识别）
 python tools/pipeline.py recheck "books/some-book"           # gate+textcheck+coverage → 质检.json
-python -m unittest discover -s tools                         # 工具回归（150 项，零数据依赖）
+python -m unittest discover -s tools                         # 工具回归（195 项，零数据依赖）
+
+# 干净 clone 就能跑：只导仓库自带样书（一册三页 + 一个图资产），不读 books/、题库/、笔记
+python tools/export_offline.py --demo --out _dist/样书-离线版
+python tools/verify_offline.py --dir _dist/样书-离线版
 
 node server.js                                               # http://127.0.0.1:4590 见「部署与安全」
 ```
@@ -67,7 +71,7 @@ node server.js                                               # http://127.0.0.1:
 - **竖排古籍**：`vertical_ocr.py` / `vertical_book.py`——投影分列、直立横拼识别、页级去倾斜、卷端定章、页级诊断闸；细节 [docs/VERTICAL-OCR.md](docs/VERTICAL-OCR.md)。
 - **本地阅读器**：零依赖 Node 服务器 + 原生 JS 三页（书架/阅读器/练习），翻页、书签、进度、图注悬浮。
 - **全文/图注检索**（v1.1.0）：`GET /api/search?q=…&mode=text|figures&book=&limit=`——无预建索引，服务器惰性语料缓存 + 运行时全扫（55 本 1,493 万字冷跑 <1s、热跑 ~30ms）；多词 AND 分词、命中片段带书/章/页/块坐标，书架发起、阅读器 `?block=&term=` 深链定位并高亮。受统一 gate 保护（不在匿名白名单，R23 断言锁定）。
-- **离线包**：`export_offline.py` 把任意书打成纯静态目录，断网可读。
+- **离线包**：`export_offline.py` 把任意书打成纯静态目录，断网可读。正式导出一律先过发布台账闸口（`--hold-ledger`，默认私库 `_工作记录/…/待核轮次.json`；台账缺失/读不了/格式错/书目对不上/仍有挂账 → 退出 2，现包与备份都不动）；`--demo` 是干净 clone 专用入口，只取 `samples/demo-book`，不读私库任何目录。
 - **题库**：`qbank*.py` 生成/校验/导出（本书房实盘 11 套 7,184 题，含马原 788、习概 802），练习页直接消费。
 - **图版工具链**：`figgap.py`（缺口报告）、`figure_audit.py`（原页 vs 书稿逐图对照）、`figure_asset_boxes.py`（旧资产回配定位，注意 scale=3.0/4.0 坐标系换算）、`review_batch.py`（批量目视辅助）。
 - **数据修复工具**：`textlayer_admission.py`（文字层准入）、`skew_census.py`（倾斜普查）、`lost_diff.py`（丢行归因）、`pollute_scan.py`（夹带扫描）。

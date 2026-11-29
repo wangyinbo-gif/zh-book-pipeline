@@ -105,18 +105,48 @@ def require_approval(path, actual):
         raise ValueError("every affected source page needs evidence")
 
 
-def release_holds(root=None):
-    """A changed book with an unresolved round must not be included in a new full package."""
-    root = root or ROOT
-    data = json.loads((root / HOLD_FILE).read_text(encoding="utf-8-sig"))
+def release_holds(root=None, ledger=None):
+    """A changed book with an unresolved round must not be included in a new full package.
+
+    台账来源：ledger 显式路径优先（相对路径按当前工作目录解析，符合 CLI 习惯）；
+    未给出时用 root/_工作记录/20261127_1635_P0收口/待核轮次.json。
+    缺失、读不了、格式错、书目对不上、仍有 held → 抛 OSError/ValueError，调用方按退出 2 处理。
+    resolved 只作复核证据：要求是对象列表，不阻断发布。
+    返回 {书名: 状态}（仅 held）。
+    """
+    base = Path(root) if root else ROOT
+    if ledger:
+        path = Path(ledger)
+        if not path.is_absolute():
+            path = Path.cwd() / path
+    else:
+        path = base / HOLD_FILE
+    if not path.is_file():
+        raise ValueError("发布台账不存在：%s" % path)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("发布台账无法解析（%s）：%s" % (path, exc))
+    if not isinstance(data, dict):
+        raise ValueError("发布台账格式错误（%s）：顶层不是对象" % path)
     held = data.get("held")
     if not isinstance(held, list):
-        raise ValueError("invalid release hold ledger")
+        raise ValueError("发布台账格式错误（%s）：缺少 held 列表" % path)
+    resolved = data.get("resolved")
+    if resolved is not None and not (isinstance(resolved, list) and all(isinstance(r, dict) for r in resolved)):
+        raise ValueError("发布台账格式错误（%s）：resolved 应为对象列表" % path)
+    books_dir = base / "books"
     result = {}
     for row in held:
-        name = row["book"]
-        if (not isinstance(name,str) or Path(name).name!=name or name in result
-                or not (root / "books" / name / "book.json").is_file()):
-            raise ValueError(f"release hold book does not match a unique book directory: {name!r}")
-        result[name] = row["status"]
+        if not isinstance(row, dict):
+            raise ValueError("发布台账 held 条目不是对象：%r" % (row,))
+        name = row.get("book")
+        status = row.get("status")
+        if not isinstance(name, str) or Path(name).name != name or name in result:
+            raise ValueError("release hold book does not match a unique book directory: %r" % (name,))
+        if not isinstance(status, str) or not status.strip():
+            raise ValueError("release hold book lacks a readable status: %r" % (name,))
+        if not (books_dir / name / "book.json").is_file():
+            raise ValueError("发布台账书目对不上书库目录：%r（在 %s 下）" % (name, books_dir))
+        result[name] = status
     return result

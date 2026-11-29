@@ -32,7 +32,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BOOKS = os.path.join(ROOT, 'books')
 QBANK = os.path.join(ROOT, '题库')
 PUBLIC = os.path.join(ROOT, 'public')
+DEMO_DIR = os.path.join(ROOT, 'samples', 'demo-book')
 DEFAULT_OUT = os.path.join(ROOT, '_dist', '筑学书库-离线版')
+DEFAULT_DEMO_OUT = os.path.join(ROOT, '_dist', '样书-离线版')
 SHARED = ['style.css', 'practice.css', 'shelf.js', 'reader.js', 'chapter-anchors.js', 'practice.js', 'offline-api.js', 'auth-client.js']
 SKIP_DIR_PREFIX = '_'
 # 这些格式已经压缩过，zip 里用 STORED，别再浪费 CPU
@@ -101,6 +103,16 @@ def list_books():
             continue
         out.append((name, book, d))
     return out
+
+
+def demo_books():
+    """--demo 的数据范围：只取仓库自带样书（一册三页 + 一个图资产），不碰 books/、题库/、进度、笔记。"""
+    f = os.path.join(DEMO_DIR, 'book.json')
+    if not os.path.isfile(f):
+        raise SystemExit('缺少样书: ' + f)
+    book = json.loads(read_text(f))
+    name = book.get('bookId') or 'demo-book'
+    return [(name, book, DEMO_DIR)]
 
 
 def qbank_index():
@@ -229,12 +241,15 @@ def bank_label(b):
     return '%s（%s）' % (title, author) if author else title
 
 
-def make_readme(book_count, banks, exported_at, total_files, total_bytes):
+def make_readme(book_count, banks, exported_at, total_files, total_bytes, demo=False):
     bank_lines = '\n'.join('  · %s — %d 题' % (bank_label(b), b['total']) for b in banks) or '  · （本包没有题库）'
-    return '''筑学书库 · 离线版
+    title = '筑学书库 · 离线版（样书演示包）' if demo else '筑学书库 · 离线版'
+    demo_note = ('\n本包由 `--demo` 入口从仓库自带的 `samples/demo-book` 生成：只有一册三页样书和一个自制示意图，'
+                 '不含真实书稿、题库或复习笔记。\n' if demo else '')
+    return '''%s
 导出时间：%s
 本包体积：%s（%d 个文件）
-
+%s
 怎么用
 1. 解压整个文件夹（不要只把 index.html 单独拖出来，书架、书、图都靠同目录的其它文件）。
 2. 双击 index.html，浏览器打开书架。
@@ -260,18 +275,18 @@ def make_readme(book_count, banks, exported_at, total_files, total_bytes):
 小提示
 - 第一次解压/打开时杀毒软件扫描可能较慢（本包约 %s），等一会儿就好。
 - 书稿或题库更新后，整包会重新导出一次；旧包可以整个删掉。
-''' % (exported_at, human(total_bytes), total_files, book_count, len(banks), bank_lines, human(total_bytes))
+''' % (title, exported_at, human(total_bytes), total_files, demo_note, book_count, len(banks), bank_lines, human(total_bytes))
 
 
-def make_version(book_count, banks, exported_at, total_files, total_bytes):
+def make_version(book_count, banks, exported_at, total_files, total_bytes, demo=False):
     banks_txt = ', '.join('%s %d 题' % (bank_label(b), b['total']) for b in banks) or '无'
-    return ('筑学书库-离线版\n'
+    return ('筑学书库-离线版%s\n'
             '导出时间: %s\n'
             '书籍: %d 本\n'
             '题库: %d 套 -> %s\n'
             '文件: %d 个，%s\n'
             '说明: 解压后双击 index.html 即可使用；不需要 Node，Windows/macOS 通用。\n'
-            % (exported_at, book_count, len(banks), banks_txt, total_files, human(total_bytes)))
+            % ('（样书演示包）' if demo else '', exported_at, book_count, len(banks), banks_txt, total_files, human(total_bytes)))
 
 
 def human(n):
@@ -377,10 +392,10 @@ def make_zip(src_dir, zip_path=None):
     return report
 
 
-def build(out_dir, copy=False, dry_run=False, no_assets=False):
+def build(out_dir, copy=False, dry_run=False, no_assets=False, demo=False):
     t0 = time.time()
-    books = list_books()
-    banks = qbank_index()
+    books = demo_books() if demo else list_books()
+    banks = {} if demo else qbank_index()
     if dry_run:
         asset_bytes = 0
         asset_files = 0
@@ -427,7 +442,7 @@ def build(out_dir, copy=False, dry_run=False, no_assets=False):
             shutil.copy2(src, os.path.join(tmp, fn))
 
         write_text(os.path.join(tmp, 'index.html'), render_index(read_text(os.path.join(PUBLIC, 'index.html'))))
-        review_count = build_review_notes(os.path.join(tmp, 'review'), routes=routes)
+        review_count = 0 if demo else build_review_notes(os.path.join(tmp, 'review'), routes=routes)
 
         asset_files = 0
         asset_bytes = 0
@@ -471,13 +486,14 @@ def build(out_dir, copy=False, dry_run=False, no_assets=False):
         bank_metas.sort(key=lambda b: b['bookTitle'])
         total_files, total_bytes = dir_stats(tmp)
         write_text(os.path.join(tmp, '使用说明.txt'),
-                   make_readme(len(books), bank_metas, exported_at, total_files, total_bytes))
+                   make_readme(len(books), bank_metas, exported_at, total_files, total_bytes, demo=demo))
         write_text(os.path.join(tmp, '版本.txt'),
-                   make_version(len(books), bank_metas, exported_at, total_files, total_bytes))
+                   make_version(len(books), bank_metas, exported_at, total_files, total_bytes, demo=demo))
 
         report = {
             'out': out_dir,
             'exportedAt': exported_at,
+            'demo': bool(demo),
             'books': len(books),
             'qbanks': len(banks),
             'reviewNotes': review_count,
@@ -513,17 +529,31 @@ def build(out_dir, copy=False, dry_run=False, no_assets=False):
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     ap = argparse.ArgumentParser(description='导出离线静态版（免 Node）')
-    ap.add_argument('--out', default=DEFAULT_OUT, help='输出目录（默认 _dist/筑学书库-离线版）')
+    ap.add_argument('--out', default=None, help='输出目录（默认 _dist/筑学书库-离线版；--demo 时 _dist/样书-离线版）')
     ap.add_argument('--copy', action='store_true', help='图片真实复制（默认硬链接）')
     ap.add_argument('--dry-run', action='store_true', help='只统计，不写盘')
     ap.add_argument('--no-assets', action='store_true', help='不复制图片（调试用）')
     ap.add_argument('--zip', action='store_true', help='导出后顺带打 zip（同目录，含 .sha256.txt）')
+    ap.add_argument('--demo', action='store_true',
+                    help='只导出仓库自带样书 samples/demo-book（一册三页 + 一个图资产），'
+                         '不读 books/、题库/、进度与笔记，也不需要发布台账')
+    ap.add_argument('--hold-ledger', metavar='PATH', default=None,
+                    help='发布阻断台账路径（默认 _工作记录/20261127_1635_P0收口/待核轮次.json；'
+                         '缺失、读不了、格式错、书目对不上或仍有挂账一律退出 2）')
     ap.add_argument('--release-preflight', action='store_true', help='检查历史卡点后退出，不生成离线包')
     args = ap.parse_args()
+    out_dir = args.out or (DEFAULT_DEMO_OUT if args.demo else DEFAULT_OUT)
+
+    if args.demo:
+        report = build(out_dir, copy=args.copy, dry_run=args.dry_run, no_assets=args.no_assets, demo=True)
+        if args.zip and not args.dry_run:
+            make_zip(report['out'])
+        return
+
     if args.release_preflight or not args.dry_run:
         from repair_preflight import release_holds
         try:
-            held = release_holds()
+            held = release_holds(ledger=args.hold_ledger)
         except (OSError, ValueError, KeyError, TypeError) as e:
             ap.exit(2, 'STOP 发布台账无法校验：%s\n' % e)
         if held:
@@ -532,7 +562,7 @@ def main():
         if args.release_preflight:
             print('PASS 离线发布历史阻断台账')
             return
-    report = build(args.out, copy=args.copy, dry_run=args.dry_run, no_assets=args.no_assets)
+    report = build(out_dir, copy=args.copy, dry_run=args.dry_run, no_assets=args.no_assets)
     if args.zip and not args.dry_run:
         make_zip(report['out'])
 

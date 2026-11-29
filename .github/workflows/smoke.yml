@@ -39,6 +39,10 @@ jobs:
           assert book["stats"]["pages"] == book["pages"]
           print("demo ok:", book["title"], len(book["blocks"]), "blocks")
           PY
+      - name: 样书离线导出与校验（干净 clone，不读私库）
+        run: |
+          python tools/export_offline.py --demo --out "${{ runner.temp }}/demo-offline"
+          python tools/verify_offline.py --dir "${{ runner.temp }}/demo-offline"
       - uses: actions/setup-node@v4
         with:
           node-version: "20"

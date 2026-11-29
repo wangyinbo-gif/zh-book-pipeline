@@ -6,8 +6,7 @@
 """
 
 import io, os, json, glob, re, time
-from paths import ROOT
-root = ROOT
+root = r'D:\软件开发'
 B = os.path.join(root,'books')
 # 题库：同 bookId 取题数最多的一份（正式版）
 banks = {}
@@ -26,10 +25,16 @@ for dn in sorted(os.listdir(B)):
     if not os.path.exists(fp): continue
     b = json.load(open(fp, encoding='utf-8'))
     s = b.get('stats',{})
+    # 配注口径（2026-11-29 与 project_stats.py 统一）：figure 块 caption 非空数；
+    # 无 blocks 的旧书稿才退回 stats.paired。
+    if b.get('blocks'):
+        paired = sum(1 for x in b['blocks'] if x.get('type')=='figure' and (x.get('caption') or '').strip())
+    else:
+        paired = s.get('paired',0)
     qb = banks.get(dn, (0,''))[0]
     rows.append(dict(title=b.get('bookTitle') or dn, author=b.get('author') or '—',
                      pages=s.get('pages',0), chars=s.get('chars',0), chapters=s.get('chapters',0),
-                     figs=s.get('figures',0), paired=s.get('paired',0), qbank=qb, cat=b.get('shelfCategory') or '扩展'))
+                     figs=s.get('figures',0), paired=paired, qbank=qb, cat=b.get('shelfCategory') or '扩展'))
 tp = sum(r['pages'] for r in rows); tc = sum(r['chars'] for r in rows)
 tch = sum(r['chapters'] for r in rows); tf = sum(r['figs'] for r in rows); tp2 = sum(r['paired'] for r in rows)
 tq = sum(r['qbank'] for r in rows)

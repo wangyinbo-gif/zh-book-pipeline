@@ -16,11 +16,16 @@
     C4 dead-pointer  失效指针：引用的 .md 不存在、§N 在目标文档里没有、
                      「见 … §N」独立指针句指向的节里并没有所述内容
 
+2026-11-29 增补（§三-2 单一权威现状页）：
+    C0 status        交接文档/现状.md 的 STATS-DATA 必须与现算逐字段一致；
+                     缺文件或缺锚点同样 FAIL（现状页是唯一权威数字出处，漂移即 exit 1）。
+                     该文件同时进 DEFAULT_DOCS，其现状段的过期数字/失效链接一并纳入既有判据。
+
 用法：
     python tools/check_stats.py                     # 全查，不一致 exit 1
     python tools/check_stats.py --warn-only         # 降级为警告，exit 0
-    python tools/check_stats.py --only chars,qc     # 只跑部分（readme,chars,qc,docs,pointer）
-    python tools/check_stats.py --skip-docs         # 不查文档（文档轨改文档时用）
+    python tools/check_stats.py --only chars,qc     # 只跑部分（readme,status,chars,qc,docs,pointer）
+    python tools/check_stats.py --skip-docs         # 不查文档（文档轨改文档时用；不跳 status）
     python tools/check_stats.py --root <路径> --readme <路径> --today 2026-11-27 --json
 退出码：0 一致；1 不一致（含 --warn-only 之外的全部 FAIL 类）。只读，不改任何文件。
 """
@@ -48,7 +53,10 @@ CHECK_FIELDS = ("books", "pages", "characters", "chapters", "figures",
                 "paired_figures", "questions", "question_sets",
                 "gate_pass", "gate_total", "rule_version")
 
-DEFAULT_DOCS = ("README.md", "交接文档/交接文档.md", "交接文档/流程/转换流程.md")
+# §三-2：单一权威现状页（check_stats 只管校验，生成由 project_stats.py --status auto 负责）
+STATUS_DOC = "交接文档/现状.md"
+DEFAULT_DOCS = ("README.md", "交接文档/交接文档.md", "交接文档/流程/转换流程.md", STATUS_DOC)
+DEFAULT_KINDS = ("readme", "status", "chars", "qc", "docs", "pointer")
 STATS_FIX_DEFAULT = os.path.join("reports", "stats_fix.json")
 QC_GRACE_SECONDS = 120        # checkedAt 只到分钟，留 2 分钟余量免得舍入误报
 
@@ -108,6 +116,30 @@ def extract_block(text):
         return json.loads(m.group(1)), "ok"
     except Exception as e:
         return None, "bad-json:%s" % e
+
+
+def check_status_doc(root, stats, rel=STATUS_DOC):
+    """C0 现状页：交接文档/现状.md 的 STATS-DATA 必须与现算逐字段一致。
+
+    现状页是 §三-2 定的「单一权威现状数字出处」，所以比 README 更硬：缺文件、
+    缺锚点、缺 DATA 行都算 FAIL（不给「没有就跳过」的口子），漂移一项即 exit 1。
+    """
+    p = os.path.join(root, rel)
+    if not os.path.isfile(p):
+        return [finding("status", "fail", rel,
+                        "单一权威现状页不存在：%s（先跑 tools/project_stats.py --status auto）" % rel)]
+    block, reason = extract_block(read_text(p))
+    if block is None:
+        return [finding("status", "fail", rel, "%s 的统计块问题: %s（锚点/STATS-DATA 勿删）"
+                        % (rel, reason))]
+    expected = ps.data_dict(stats)
+    out = []
+    for k in CHECK_FIELDS:
+        got = block.get(k, "<missing>")
+        if got != expected.get(k):
+            out.append(finding("status", "fail", k,
+                               "%s=%s 现算=%s（%s）" % (rel, got, expected.get(k), rel)))
+    return out
 
 
 def finding(kind, severity, key, msg):
@@ -623,7 +655,7 @@ def run_checks(root, opts):
     stats = ps.compute(root)
     info["stats"] = {k: stats[k] for k in ("books", "pages", "characters", "chapters",
                                            "figures", "paired_figures", "questions")}
-    only = opts.only or {"readme", "chars", "qc", "docs", "pointer"}
+    only = opts.only or set(DEFAULT_KINDS)
 
     if "readme" in only:
         rpath = os.path.join(root, "README.md") if (not opts.readme or opts.readme == "auto") else opts.readme
@@ -640,6 +672,9 @@ def run_checks(root, opts):
                     if got != expected.get(k):
                         findings.append(finding("readme", "fail", k,
                                                "README=%s 现算=%s（%s）" % (got, expected.get(k), rpath)))
+
+    if "status" in only:
+        findings += check_status_doc(root, stats)
 
     if "chars" in only:
         f, info["chars"] = check_chars_drift(root)
@@ -668,7 +703,7 @@ def run_checks(root, opts):
     return report(findings, opts), findings, info
 
 
-LABEL = {"readme": "README 统计块", "chars": "stats.chars vs count_chars",
+LABEL = {"readme": "README 统计块", "status": "现状页统计块", "chars": "stats.chars vs count_chars",
          "qc": "陈旧质检", "docs": "文档现状段", "pointer": "失效指针"}
 
 
@@ -676,7 +711,7 @@ def report(findings, opts):
     groups = {}
     for f in findings:
         groups.setdefault(f["kind"], []).append(f)
-    for kind in ("readme", "chars", "qc", "docs", "pointer"):
+    for kind in DEFAULT_KINDS:
         fs = groups.get(kind) or []
         if not fs:
             print("OK   %s：一致" % LABEL[kind])
@@ -703,10 +738,11 @@ def main():
     ap.add_argument("--root", default=None)
     ap.add_argument("--readme", default=None, help="README 路径；auto/不给 = <root>/README.md")
     ap.add_argument("--warn-only", action="store_true", help="FAIL 降级为警告，exit 0")
-    ap.add_argument("--only", default="", help="逗号分隔：readme,chars,qc,docs,pointer")
-    ap.add_argument("--skip-docs", action="store_true", help="不查文档现状段与失效指针")
+    ap.add_argument("--only", default="", help="逗号分隔：readme,status,chars,qc,docs,pointer")
+    ap.add_argument("--skip-docs", action="store_true", help="不查文档现状段与失效指针（不跳 status）")
     ap.add_argument("--skip-chars", action="store_true")
     ap.add_argument("--skip-qc", action="store_true")
+    ap.add_argument("--skip-status", action="store_true", help="不查 交接文档/现状.md 统计块")
     ap.add_argument("--docs", default="", help="逗号分隔的文档路径（相对 root）")
     ap.add_argument("--ledger", default=None, help="stats-only 台账 JSON（默认 reports/stats_fix.json）")
     ap.add_argument("--grace", type=int, default=QC_GRACE_SECONDS, help="checkedAt 分钟舍入余量（秒）")
@@ -720,11 +756,13 @@ def main():
     args.only = set(x.strip() for x in args.only.split(",") if x.strip()) or None
     args.docs = [x.strip() for x in args.docs.split(",") if x.strip()]
     if args.skip_docs:
-        args.only = (args.only or set(("readme", "chars", "qc", "docs", "pointer"))) - set(("docs", "pointer"))
+        args.only = (args.only or set(DEFAULT_KINDS)) - set(("docs", "pointer"))
     if args.skip_chars:
-        args.only = (args.only or set(("readme", "chars", "qc", "docs", "pointer"))) - set(("chars",))
+        args.only = (args.only or set(DEFAULT_KINDS)) - set(("chars",))
     if args.skip_qc:
-        args.only = (args.only or set(("readme", "chars", "qc", "docs", "pointer"))) - set(("qc",))
+        args.only = (args.only or set(DEFAULT_KINDS)) - set(("qc",))
+    if args.skip_status:
+        args.only = (args.only or set(DEFAULT_KINDS)) - set(("status",))
     args.today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
     args.verbose = bool(getattr(args, "verbose", False))
     args.show_warn = bool(getattr(args, "show_warn", False))

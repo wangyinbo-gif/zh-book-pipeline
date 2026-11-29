@@ -28,7 +28,7 @@ python -m unittest discover -s tools           # 诊断/复核工具回归（临
 常见不变量：
 
 - **图注配对**：`figure` 块 100% 有图注（或显式豁免且计数在预算内）
-- **章边界**：`startBlock` 必须指向 `heading`；realign 回退 0
+- **章边界**：`startBlock` 为 `blocks[]` 零基整数下标（旧块 id 仅全书唯一时换算，规则见 `public/chapter-anchors.js`），解析后必须指向 `heading`；realign 回退 0；解析不出即报「章起点未定」，不猜标题
 - **结构**：无空段、无乱序页、跨页续段的 `pages` 连续
 - **碎片**：正文中「句中断裂」「段首标点」「重复段」在阈值内
 - **水印/广告页**：不得作为正文块残留

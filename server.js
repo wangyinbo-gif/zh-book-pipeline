@@ -9,6 +9,8 @@ const path = require('path');
 const url = require('url');
 const os = require('os');
 const crypto = require('crypto');
+// 章锚点解析：检索与阅读器共用同一份实现（public/chapter-anchors.js，浏览器同源加载）
+const chapterAnchors = require('./public/chapter-anchors.js');
 
 const ROOT = process.env.BOOKROOT ? path.resolve(process.env.BOOKROOT) : __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -181,15 +183,6 @@ function getBook(id) {
 const SEARCH_CACHE = new Map();
 const SEARCH_MAX_BLOCKS = 200000;
 
-function chapterIndexAt(starts, bi) {
-  let lo = 0, hi = starts.length - 1, res = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (starts[mid] <= bi) { res = mid; lo = mid + 1; } else { hi = mid - 1; }
-  }
-  return res;
-}
-
 function bookCorpus(id) {
   const file = resolveInside(BOOKS, String(id), 'book.json');
   if (!file) return null;
@@ -201,21 +194,27 @@ function bookCorpus(id) {
   if (!book) return null;
   const blocks = Array.isArray(book.blocks) ? book.blocks : [];
   const chapters = Array.isArray(book.chapters) ? book.chapters : [];
-  const starts = chapters.map(function (c) { return (typeof c.startBlock === 'number' ? c.startBlock : 0); });
+  // P0-1：startBlock 统一按「零基整数下标」解释，旧块 id 字符串按全书唯一 id 换算；
+  // 解不出的章起点为 null（不补造 0 号块），块低于首章起点时章标签留空。
+  const resolved = chapterAnchors.resolveChapterStarts(blocks, chapters);
+  const starts = resolved.starts;
+  const anomalies = resolved.anomalies.map(function (a) {
+    return { chapter: a.chapter, reason: a.reason };
+  });
   const corpus = [], figs = [];
   const n = Math.min(blocks.length, SEARCH_MAX_BLOCKS);
   for (let i = 0; i < n; i++) {
     const b = blocks[i];
     if (!b || typeof b !== 'object') continue;
-    const ch = chapterIndexAt(starts, i) + 1;
-    const chTitle = ch >= 1 && chapters[ch - 1] ? (chapters[ch - 1].title || '') : '';
+    const ch = chapterAnchors.chapterAt(starts, i);
+    const chTitle = ch ? (chapters[ch - 1] ? (chapters[ch - 1].title || '') : '') : '';
     const page = (Array.isArray(b.pages) && b.pages.length) ? b.pages[0] : (typeof b.page === 'number' ? b.page : null);
     const t = typeof b.text === 'string' ? b.text.trim() : '';
     if (t && b.type !== 'figure') corpus.push({ i: i, ch: ch, chTitle: chTitle, page: page, type: b.type || 'paragraph', text: t });
     const cap = ((b.displayCaption || b.caption) || '').trim();
     if (cap) figs.push({ i: i, ch: ch, chTitle: chTitle, page: page, cap: cap });
   }
-  const rec = { sig: mt, title: book.bookTitle || book.title || id, corpus: corpus, figs: figs };
+  const rec = { sig: mt, title: book.bookTitle || book.title || id, corpus: corpus, figs: figs, anomalies: anomalies };
   SEARCH_CACHE.set(id, rec);
   if (SEARCH_CACHE.size > 64) { const k0 = SEARCH_CACHE.keys().next().value; SEARCH_CACHE.delete(k0); }
   return rec;
@@ -244,10 +243,12 @@ function runSearch(q, bookId, mode, limit) {
   const t0 = Date.now();
   const ids = bookId ? [String(bookId)] : bookDirs();
   const hits = [];
+  const anomalies = [];
   let total = 0;
   for (const id of ids) {
     const rec = bookCorpus(id);
     if (!rec) continue;
+    for (const a of (rec.anomalies || [])) anomalies.push({ book: id, chapter: a.chapter, reason: a.reason });
     const pool = mode === 'figures' ? rec.figs : rec.corpus;
     for (const it of pool) {
       const hay = mode === 'figures' ? it.cap : it.text;
@@ -262,8 +263,10 @@ function runSearch(q, bookId, mode, limit) {
     }
   }
   hits.sort(function (a, b) { return (b.score - a.score) || String(a.book).localeCompare(String(b.book)) || (a.block - b.block); });
+  // 章锚点异常可定位：随检索结果返回（附加字段，不影响既有消费者）；列表截断但总数保留。
   return { query: terms.join(' '), mode: mode, total: total, tookMs: Date.now() - t0,
-    booksScanned: ids.length, hits: hits.slice(0, limit) };
+    booksScanned: ids.length, hits: hits.slice(0, limit),
+    chapterAnomalyTotal: anomalies.length, chapterAnomalies: anomalies.slice(0, 50) };
 }
 
 

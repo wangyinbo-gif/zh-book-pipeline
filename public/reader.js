@@ -44,6 +44,7 @@
   let chapters = [];
   let chapterFirstBlock = [];
   let chapterPage = [];
+  let chapterAnomalies = [];   // [{chapterIndex, reason}] 章锚点解析异常（P0-1）
   let pages = [];        // {blocks: [], sheet: DOM, chapter: idx}
   let current = 0;
   // 默认双页；用户手动切过就记住（localStorage）
@@ -97,12 +98,17 @@
     chapters = Array.isArray(book.chapters) && book.chapters.length
       ? book.chapters
       : [{ id: 'ch-1', title: book.title || book.bookTitle || '正文', chars: 0, figures: 0 }];
-    chapterFirstBlock = chapters.map((c) => {
-      if (typeof c.startBlock === 'number') return c.startBlock;
-      const t = String(c.title || '').trim();
-      const idx = blocks.findIndex((b) => b.type === 'heading' && String(b.text || '').trim() === t);
-      return idx >= 0 ? idx : 0;
-    });
+    // P0-1 章锚点：与服务端检索同一套解析（public/chapter-anchors.js）。
+    // 解不出的起点为 null —— 不再按标题文本猜、也不回退 0 号块。
+    if (window.ZHChapterAnchors) {
+      const resolved = window.ZHChapterAnchors.resolveChapterStarts(blocks, chapters);
+      chapterFirstBlock = resolved.starts;
+      chapterAnomalies = resolved.anomalies;
+    } else {
+      console.warn('[reader] chapter-anchors.js 未加载，章界一律按未定处理');
+      chapterFirstBlock = chapters.map(() => null);
+      chapterAnomalies = [];
+    }
 
     renderChrome();
     if (window.innerWidth <= 1100) els.toc.classList.add('hidden');
@@ -377,18 +383,22 @@
       }
     });
 
-    // 章节起始页
-    window.__readerInfo = { blocks: blocks.length, chapters: chapters.map(c => c.title), chapterFirstBlock: chapterFirstBlock.slice(), blockPage: blockPage.slice() };
+    // 章节起始页（未定章节为 null，不参与页码归属）
+    window.__readerInfo = { blocks: blocks.length, chapters: chapters.map(c => c.title), chapterFirstBlock: chapterFirstBlock.slice(), blockPage: blockPage.slice(), chapterAnomalies: chapterAnomalies.slice() };
     chapterPage = chapters.map((c, i) => {
-      const bi = chapterFirstBlock[i] || 0;
+      const bi = chapterFirstBlock[i];
+      if (bi === null || bi === undefined) return null;
       const p = blockPage[bi];
       return p === undefined ? 0 : p;
     });
     window.__readerInfo.chapterPage = chapterPage.slice();
-    // 每页所属章节
+    // 每页所属章节（-1 = 章界未定）
     pages.forEach((p, pi) => {
-      let ch = 0;
-      for (let i = 0; i < chapterPage.length; i++) if (chapterPage[i] <= pi) ch = i;
+      let ch = -1;
+      for (let i = 0; i < chapterPage.length; i++) {
+        const cp = chapterPage[i];
+        if (cp !== null && cp !== undefined && cp <= pi) ch = i;
+      }
       p.chapter = ch;
     });
 
@@ -563,12 +573,17 @@ function highlightSource(bi) {
     frame.style.height = (PAGE_H * k) + 'px';
   }
   function updateToc() {
-    const ch = pages[current] ? pages[current].chapter : 0;
-    els.tocList.querySelectorAll('[data-ch]').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.ch) === ch));
-    if (els.chapterSelect.value !== String(ch)) els.chapterSelect.value = String(ch);
+    const ch = pages[current] ? pages[current].chapter : -1;
+    els.tocList.querySelectorAll('[data-ch]').forEach((b) => b.classList.toggle('is-active', ch >= 0 && Number(b.dataset.ch) === ch));
+    const want = ch >= 0 ? String(ch) : '';
+    if (els.chapterSelect.value !== want) els.chapterSelect.value = want;
   }
   function jumpChapter(i) {
-    const p = chapterPage[i] || 0;
+    const p = chapterPage[i];
+    if (p === null || p === undefined) {
+      toast('本章起点未定（startBlock 无法解析），请从页码或页内标题定位');
+      return;
+    }
     show(p);
     if (window.innerWidth <= 900) els.toc.classList.add('hidden');
   }

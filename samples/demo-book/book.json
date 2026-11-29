@@ -8,15 +8,15 @@
    "id": "ch1",
    "title": "第1章 示例",
    "startPage": 1,
-   "startBlock": "b1",
-   "endBlock": "b5"
+   "startBlock": 0,
+   "endBlock": 4
   },
   {
    "id": "ch2",
    "title": "第2章 结构",
    "startPage": 2,
-   "startBlock": "b6",
-   "endBlock": "b10"
+   "startBlock": 5,
+   "endBlock": 9
   }
  ],
  "blocks": [

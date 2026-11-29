@@ -365,9 +365,69 @@ def count_chars(book):
                if b.get("type") in ("paragraph", "heading", "table"))
 
 
+def chapter_anchor_starts(blocks, chapters):
+    """章锚点解析：与 public/chapter-anchors.js 同规则（共用用例 tests/chapter_anchors/cases.json）。
+
+    新稿 startBlock = blocks[] 的零基整数下标；旧稿的块 id 字符串只在全书唯一匹配时换算。
+    解不出的章起点为 None —— 不按标题相似度、出现位置或默认 0 号块补造。
+    返回 {"starts": [int|None], "anomalies": [{"chapter": 1 起, "reason": str}]}。
+    """
+    blocks = blocks if isinstance(blocks, list) else []
+    chapters = chapters if isinstance(chapters, list) else []
+    by_id, seen = {}, {}
+    for i, b in enumerate(blocks):
+        if not isinstance(b, dict) or b.get("id") is None:
+            continue
+        key = b["id"] if isinstance(b["id"], str) else str(b["id"])
+        seen[key] = seen.get(key, 0) + 1
+        by_id.setdefault(key, i)
+    starts, anomalies, last = [], [], None
+    for ci, c in enumerate(chapters):
+        c = c if isinstance(c, dict) else {}
+        raw = c.get("startBlock")
+        idx, why = None, ""
+        if isinstance(raw, bool):
+            why = "missing"
+        elif isinstance(raw, int):
+            if 0 <= raw < len(blocks):
+                idx = raw
+            else:
+                why = "out-of-range"
+        elif isinstance(raw, float):
+            if raw.is_integer() and 0 <= raw < len(blocks):
+                idx = int(raw)
+            else:
+                why = "out-of-range"
+        elif isinstance(raw, str):
+            key = raw.strip()
+            if not key:
+                why = "missing"
+            elif key not in by_id:
+                why = "unknown-id"
+            elif seen[key] > 1:
+                why = "duplicate-id"
+            else:
+                idx = by_id[key]
+        else:
+            why = "missing"
+        if idx is not None and last is not None:
+            if idx == last:
+                why, idx = "duplicate-boundary", None
+            elif idx < last:
+                why, idx = "out-of-order", None
+        starts.append(idx)
+        if idx is None:
+            anomalies.append({"chapter": ci + 1, "reason": why})
+        else:
+            last = idx
+    return {"starts": starts, "anomalies": anomalies}
+
+
 def structure_diag(book):
     """结构体检（只报数，不做门槛）：全库扫描发现 43 本里大量书天然存在重复页眉，
-    若把这两条做成硬性 gate 会让整库挂掉，因此作为诊断指标输出，供人工判断。"""
+    若把这两条做成硬性 gate 会让整库挂掉，因此作为诊断指标输出，供人工判断。
+
+    startNonTitle = 起点可解但不是标题的章数；startUnresolved = 起点解不出的章数（不补造）。"""
     blocks = book.get("blocks") or []
     cnt = {}
     for b in blocks:
@@ -380,17 +440,18 @@ def structure_diag(book):
     dup_blocks = sum(v - 1 for v in cnt.values() if v > 1)
     chs = book.get("chapters") or []
     title_pat = re.compile(r"^(第\s*[0-9零一二三四五六七八九十百]+\s*[章篇节讲部]|前言|序|绪论|索引|附录|参考文献|目录)")
-    mis = 0
-    for c in chs:
-        sb = c.get("startBlock")
-        if not isinstance(sb, int) or sb < 0 or sb >= len(blocks):
-            mis += 1
+    resolved = chapter_anchor_starts(blocks, chs)
+    mis = unresolved = 0
+    for ci, c in enumerate(chs):
+        sb = resolved["starts"][ci]
+        if sb is None:
+            unresolved += 1
             continue
         b = blocks[sb]
         if b.get("type") != "heading" and not title_pat.match((block_text(b) or "").strip()):
             mis += 1
     return {"headingKinds": len(cnt), "headingRep5": rep5, "headingDupBlocks": dup_blocks,
-            "startNonTitle": mis, "chapters": len(chs),
+            "startNonTitle": mis, "startUnresolved": unresolved, "chapters": len(chs),
             "tables": sum(1 for b in blocks if b.get("type") == "table"),
             "chars": count_chars(book)}
 

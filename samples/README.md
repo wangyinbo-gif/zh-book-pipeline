@@ -10,3 +10,6 @@ node server.js          # http://127.0.0.1:4590
 ```
 
 真实书库数据不随仓库分发，见根目录 README「数据说明」。
+
+样书的 `chapters[].startBlock` / `endBlock` 用**零基整数下标**（指向 `blocks[]`），这是 2026-11-29 起的统一口径；
+旧书稿里的块 id 字符串（如 `"b1"`）仍可读，但只在全书唯一时换算，详见 `docs/ARCHITECTURE.md`「章节」。

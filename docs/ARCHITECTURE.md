@@ -59,7 +59,7 @@ book.json + 题库 ──export_offline──> _dist/（离线静态版，双击
   ],
   "chapters": [
     {"id": "ch1", "title": "第1章 示例", "startPage": 1,
-     "startBlock": "b1", "endBlock": "b5", "blocks": 5, "chars": 123, "figures": 1}
+     "startBlock": 0, "endBlock": 4, "blocks": 5, "chars": 123, "figures": 1}
   ],
   "stats": {"pages": 3, "chars": 456, "paragraphs": 4, "figures": 1, "tables": 1, "captions": 1}
 }
@@ -83,7 +83,11 @@ book.json + 题库 ──export_offline──> _dist/（离线静态版，双击
 
 ### 章节
 
-`chapters[]` 用 `startBlock` / `endBlock`（块 id）锚定，`blocks` / `chars` / `figures` 由工具重算。
+`chapters[]` 的 `startBlock` / `endBlock` 表示 `blocks[]` 的**零基整数下标**（`blocks` / `chars` / `figures` 由工具重算）。
+旧书稿可能写成块 id 字符串（如 `"b1"`）：仅当该 id 在全书唯一时换算成下标，否则该章起点视为未定。
+解析结果由 `public/chapter-anchors.js` 统一提供，服务端检索（`server.js`）与浏览器阅读器（`public/reader.js`）共用；
+检索结果与阅读器目录在章界未定时把章标签留空，**不得**按标题相似度、出现位置或默认 0 号块补造起点。
+解析异常的用例在 `tests/chapter_anchors/cases.json`，两端各自的回归见 `tools/test_chapter_anchors.js` / `.py`。
 章标题一律照录原书（如「第N章 章名」），英文原题照录为紧随其后的独立段落块。
 
 ## 坐标与渲染

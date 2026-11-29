@@ -25,7 +25,7 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DIR = os.path.join(ROOT, '_dist', '筑学书库-离线版')
-REQUIRED = ['index.html', 'style.css', 'practice.css', 'shelf.js', 'reader.js', 'practice.js',
+REQUIRED = ['index.html', 'style.css', 'practice.css', 'shelf.js', 'reader.js', 'chapter-anchors.js', 'practice.js',
             'offline-api.js', 'data/routes.js', 'data/books.js', '使用说明.txt', '版本.txt']
 SCRIPT_TAGS = {'index.html': 'shelf.js', 'reader-': 'reader.js', 'practice-': 'practice.js'}
 DEC = json.JSONDecoder()

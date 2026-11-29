@@ -1,0 +1,94 @@
+{
+ "description": "章锚点解析共用用例（P0-1）。Node 端 tools/test_chapter_anchors.js 与 Python 端 tools/test_chapter_anchors.py 都读这一份，任何一端实现漂移都会挂。",
+ "rules": "startBlock 新稿=blocks[] 零基整数下标；旧稿块 id 字符串只在全书唯一时换算；解不出的起点为 null，不补造。",
+ "cases": [
+  {
+   "name": "integer-canonical",
+   "blocks": [{"id": "b1"}, {"id": "b2"}, {"id": "b3"}, {"id": "b4"}, {"id": "b5"},
+              {"id": "b6"}, {"id": "b7"}, {"id": "b8"}, {"id": "b9"}, {"id": "b10"}],
+   "chapters": [{"id": "c1", "title": "第1章", "startBlock": 0}, {"id": "c2", "title": "第2章", "startBlock": 5}],
+   "expect": {"starts": [0, 5], "anomalies": [], "chapterAt": [1, 1, 1, 1, 1, 2, 2, 2, 2, 2]}
+  },
+  {
+   "name": "legacy-block-ids",
+   "blocks": [{"id": "b1"}, {"id": "b2"}, {"id": "b3"}, {"id": "b4"}, {"id": "b5"},
+              {"id": "b6"}, {"id": "b7"}, {"id": "b8"}, {"id": "b9"}, {"id": "b10"}],
+   "chapters": [{"id": "c1", "title": "第1章", "startBlock": "b1", "endBlock": "b5"},
+                {"id": "c2", "title": "第2章", "startBlock": "b6", "endBlock": "b10"}],
+   "expect": {"starts": [0, 5], "anomalies": [], "chapterAt": [1, 1, 1, 1, 1, 2, 2, 2, 2, 2]}
+  },
+  {
+   "name": "numeric-string-is-block-id-not-index",
+   "blocks": [{"id": "3"}, {"id": "4"}],
+   "chapters": [{"id": "c1", "title": "第1章", "startBlock": "3"}],
+   "expect": {"starts": [0], "anomalies": [], "chapterAt": [1, 1]}
+  },
+  {
+   "name": "unknown-id",
+   "blocks": [{"id": "b1"}, {"id": "b2"}],
+   "chapters": [{"id": "c1", "title": "第1章", "startBlock": "bX"}],
+   "expect": {"starts": [null], "anomalies": [{"chapter": 1, "reason": "unknown-id"}], "chapterAt": [null, null]}
+  },
+  {
+   "name": "duplicate-id",
+   "blocks": [{"id": "b1"}, {"id": "b2"}, {"id": "b1"}],
+   "chapters": [{"id": "c1", "title": "第1章", "startBlock": "b1"}],
+   "expect": {"starts": [null], "anomalies": [{"chapter": 1, "reason": "duplicate-id"}], "chapterAt": [null, null, null]}
+  },
+  {
+   "name": "missing-start-block",
+   "blocks": [{"id": "b1"}, {"id": "b2"}, {"id": "b3"}],
+   "chapters": [{"id": "c1", "title": "第1章", "startBlock": null},
+                {"id": "c2", "title": "第2章"},
+                {"id": "c3", "title": "第3章", "startBlock": "  "}],
+   "expect": {"starts": [null, null, null],
+              "anomalies": [{"chapter": 1, "reason": "missing"}, {"chapter": 2, "reason": "missing"},
+                            {"chapter": 3, "reason": "missing"}],
+              "chapterAt": [null, null, null]}
+  },
+  {
+   "name": "out-of-range-and-non-integer",
+   "blocks": [{"id": "b1"}, {"id": "b2"}, {"id": "b3"}],
+   "chapters": [{"id": "c1", "title": "第1章", "startBlock": -1},
+                {"id": "c2", "title": "第2章", "startBlock": 99},
+                {"id": "c3", "title": "第3章", "startBlock": 1.5},
+                {"id": "c4", "title": "第4章", "startBlock": true}],
+   "expect": {"starts": [null, null, null, null],
+              "anomalies": [{"chapter": 1, "reason": "out-of-range"}, {"chapter": 2, "reason": "out-of-range"},
+                            {"chapter": 3, "reason": "out-of-range"}, {"chapter": 4, "reason": "missing"}],
+              "chapterAt": [null, null, null]}
+  },
+  {
+   "name": "out-of-order",
+   "blocks": [{"id": "b1"}, {"id": "b2"}, {"id": "b3"}, {"id": "b4"}, {"id": "b5"},
+              {"id": "b6"}, {"id": "b7"}, {"id": "b8"}, {"id": "b9"}, {"id": "b10"}],
+   "chapters": [{"id": "c1", "title": "第1章", "startBlock": 5},
+                {"id": "c2", "title": "第2章", "startBlock": 2},
+                {"id": "c3", "title": "第3章", "startBlock": 7}],
+   "expect": {"starts": [5, null, 7],
+              "anomalies": [{"chapter": 2, "reason": "out-of-order"}],
+              "chapterAt": [null, null, null, null, null, 1, 1, 3, 3, 3]}
+  },
+  {
+   "name": "duplicate-boundary",
+   "blocks": [{"id": "b1"}, {"id": "b2"}, {"id": "b3"}, {"id": "b4"}, {"id": "b5"}],
+   "chapters": [{"id": "c1", "title": "第1章", "startBlock": 2},
+                {"id": "c2", "title": "第2章", "startBlock": 2}],
+   "expect": {"starts": [2, null],
+              "anomalies": [{"chapter": 2, "reason": "duplicate-boundary"}],
+              "chapterAt": [null, null, 1, 1, 1]}
+  },
+  {
+   "name": "blocks-before-first-start",
+   "blocks": [{"id": "b1"}, {"id": "b2"}, {"id": "b3"}, {"id": "b4"}, {"id": "b5"}],
+   "chapters": [{"id": "c1", "title": "第1章", "startBlock": 3}],
+   "expect": {"starts": [3], "anomalies": [], "chapterAt": [null, null, null, 1, 1]}
+  },
+  {
+   "name": "integral-float",
+   "blocks": [{"id": "b1"}, {"id": "b2"}, {"id": "b3"}, {"id": "b4"}],
+   "chapters": [{"id": "c1", "title": "第1章", "startBlock": 2.0}],
+   "expect": {"starts": [2], "anomalies": [], "chapterAt": [null, null, 1, 1]}
+  }
+ ]
+}

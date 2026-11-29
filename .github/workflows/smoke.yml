@@ -44,3 +44,5 @@ jobs:
           node-version: "20"
       - name: 服务端安全回归 R1-R24（413/400/401/403/405 + 会话/CSRF/Host + 路径边界 + 检索鉴权）
         run: node tools/test_server_security.js
+      - name: 章锚点回归（整数下标 / 旧块 id / 未定起点不补造；检索与阅读器同用例）
+        run: node tools/test_chapter_anchors.js

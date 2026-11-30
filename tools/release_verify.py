@@ -41,14 +41,23 @@ def sha256_file(path):
     return h.hexdigest()
 
 
+VOLATILE = {"导出报告.json", "版本.txt", "使用说明.txt"}
+
+
 def tree_digest(base):
-    """路径 + 内容哈希的稳定指纹；忽略 .tmp 残留。"""
+    """路径 + 内容哈希的稳定指纹。
+
+    跳过导出时点/路径会变的三个根级元数据件（写进导出报告的时间戳与 out 路径每次都不同），
+    只对真正的产物做指纹——否则同一个 SHA 在两次运行里指纹必然不同。
+    """
     rows = []
     for dp, dns, fns in os.walk(base):
         dns.sort()
         for f in sorted(fns):
             p = os.path.join(dp, f)
             rel = os.path.relpath(p, base).replace(os.sep, "/")
+            if rel in VOLATILE:
+                continue
             rows.append((rel, sha256_file(p)))
     h = hashlib.sha256()
     for rel, dig in rows:

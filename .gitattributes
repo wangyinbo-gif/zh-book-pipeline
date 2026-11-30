@@ -1,0 +1,15 @@
+# 统一行尾：仓内一律 LF。
+# 2026-12-01 实测：Windows 上 core.autocrlf=true 会让 clone 出来的静态资源比仓内多出 CR，
+# 同一个 SHA 导出的样书包字节数因此不同（129,591 vs 132,071），树指纹也就对不上。
+* text=auto eol=lf
+
+# 二进制，禁止任何转换
+*.onnx binary
+*.webp binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.gif binary
+*.ico binary
+*.woff2 binary
+*.pdf binary

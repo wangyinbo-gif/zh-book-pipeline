@@ -43,3 +43,6 @@ reports/release-verify-*.json
 
 # 发版验证用的仓内临时目录（子进程 node 的 TMP/TEMP 指向这里）
 tmp-release/
+
+# 本机配置（云同步环境 ID/源目录等），不入仓
+tools/*.local.json

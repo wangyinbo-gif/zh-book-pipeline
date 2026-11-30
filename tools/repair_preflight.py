@@ -57,7 +57,31 @@ def block_pages(block, book):
     return pages
 
 
-def describe(folder, raw, before, after, plan_bytes, retained):
+def heading_fingerprint(block):
+    return digest(json.dumps(block, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+
+
+def check_heading_removal(before, after, retained, declaration, book_name):
+    """误标题删除的守卫：必须唯一命中一个源 heading、且不许顺带改别的标题文字或数量。"""
+    if (not isinstance(declaration, dict) or set(declaration) != {"page", "sha256"}
+            or type(declaration["page"]) is not int or declaration["page"] <= 0):
+        raise ValueError("heading removal must identify one source page and block hash")
+    headings = {i: block for i, block in enumerate(before["blocks"])
+                if block.get("type") == "heading"}
+    matches = [i for i, block in headings.items()
+               if block.get("page") == declaration["page"]
+               and block_pages(block, book_name) == {declaration["page"]}
+               and heading_fingerprint(block) == declaration["sha256"]]
+    if len(matches) != 1 or matches[0] in retained:
+        raise ValueError("heading removal does not match one replaced source heading")
+    expected = Counter(block_text(block) for i, block in headings.items() if i != matches[0])
+    actual = Counter(block_text(block) for block in after["blocks"]
+                     if block.get("type") == "heading")
+    if expected != actual:
+        raise ValueError("heading removal would also change other heading text or counts")
+
+
+def describe(folder, raw, before, after, plan_bytes, retained, heading_removal=None):
     folder = Path(folder).resolve()
     touched = set()
     for idx,b in enumerate(before["blocks"]):
@@ -70,13 +94,17 @@ def describe(folder, raw, before, after, plan_bytes, retained):
     old, new = metrics(before), metrics(after)
     old_roles, new_roles = roles(before), roles(after)
     vanished = [r for r in ROLES if old_roles[r] and not new_roles[r]]
-    if vanished or new_roles["heading"] < old_roles["heading"]:
+    if vanished or (heading_removal is None and new_roles["heading"] < old_roles["heading"]):
         raise ValueError(f"role regression: {vanished or ['heading']}")
-    return {"book":folder.name, "target":f"books/{folder.name}/book.json", "pages":sorted(touched),
-            "before_sha256":digest(raw), "plan_sha256":digest(plan_bytes),
-            "after_sha256":digest(encoded_book(after,raw)),
-            "metric_deltas":{k:new[k]-old[k] for k in old},
-            "removed_body":dict(body_characters(before)-body_characters(after))}
+    receipt = {"book":folder.name, "target":f"books/{folder.name}/book.json", "pages":sorted(touched),
+               "before_sha256":digest(raw), "plan_sha256":digest(plan_bytes),
+               "after_sha256":digest(encoded_book(after,raw)),
+               "metric_deltas":{k:new[k]-old[k] for k in old},
+               "removed_body":dict(body_characters(before)-body_characters(after))}
+    if heading_removal is not None:
+        check_heading_removal(before, after, retained, heading_removal, folder.name)
+        receipt["heading_removal"] = heading_removal
+    return receipt
 
 
 def require_approval(path, actual):

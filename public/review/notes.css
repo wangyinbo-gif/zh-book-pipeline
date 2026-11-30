@@ -1,0 +1,604 @@
+/* 筑学 · 复习笔记样式
+   规则：
+   1. 一个版心变量 --rev-w 同时约束卡片、导航与目录，保证左缘对齐；
+   2. 标题三级：h1（书名）/ h2（章）/ h3（节），字号、字重、间距逐级递减；
+   3. 正文行宽约 45 汉字，行高 1.9，段间距小于节间距、节间距小于章间距。 */
+
+.review-page {
+  --rev-w: 880px;        /* 版心宽度 */
+  --rev-pad: 44px;       /* 卡片内边距，同时决定导航文字的缩进基准 */
+  --rev-ink-soft: #4f4f47;
+}
+
+@media (max-width: 720px) {
+  .review-page { --rev-pad: 20px; }
+}
+
+/* ---------------- 顶部导航 ---------------- */
+.review-nav {
+  display: flex;
+  gap: 22px;
+  padding: 13px max(20px, calc((100% - var(--rev-w)) / 2 + var(--rev-pad)));
+  border-bottom: 1px solid var(--line);
+  background: #f7f7f3;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+.review-nav a {
+  padding-bottom: 2px;
+  border-bottom: 1px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.15s, border-color 0.15s;
+}
+.review-nav a:hover,
+.review-nav a:focus-visible {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---------------- 版心 ---------------- */
+.review-main {
+  max-width: var(--rev-w);
+  margin-inline: auto;
+  padding: clamp(20px, 3vw, 32px) 0 80px;
+}
+.review-main > h1 {
+  margin: 0 0 24px;
+  padding-inline: var(--rev-pad);
+  font-family: "Songti SC", "SimSun", serif;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* ---------------- 笔记卡片 ---------------- */
+.review-article {
+  padding: clamp(24px, 4vw, 44px) var(--rev-pad) clamp(28px, 4vw, 48px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  line-height: 1.9;
+}
+@media (max-width: 900px) {
+  .review-article {
+    border-inline: 0;
+    border-radius: 0;
+  }
+}
+
+/* 标题行：书名 + 次要操作，底部留白由目录的上边线接手 */
+.review-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  padding-bottom: 18px;
+}
+.review-heading h1 {
+  margin: 0;
+  font-family: "Songti SC", "SimSun", serif;
+  font-size: clamp(25px, 3.2vw, 31px);
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: 0.01em;
+}
+.review-heading .btn {
+  flex: none;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+/* ---------------- 本篇目录 ---------------- */
+.review-outline {
+  margin: 0;
+  padding: 15px 0 19px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+}
+.review-outline::before {
+  content: "本篇目录";
+  display: block;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 11.5px;
+  letter-spacing: 0.16em;
+}
+/* 目录按双栏纵向流排列，读完左栏接右栏，章与节用字号和缩进区分 */
+.review-outline ul {
+  column-count: 2;
+  column-gap: 38px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-outline li {
+  break-inside: avoid;
+}
+.review-outline a {
+  display: block;
+  padding: 3px 0;
+  color: var(--rev-ink-soft);
+  line-height: 1.5;
+  text-decoration: none;
+  transition: color 0.15s;
+}
+.review-outline .lv2 a {
+  color: #2b2b26;
+  font-weight: 500;
+}
+.review-outline .lv2:not(:first-child) {
+  margin-top: 9px;
+}
+.review-outline .lv3 a {
+  padding-left: 16px;
+  color: #6a6a61;
+  font-size: 13px;
+}
+.review-outline a:hover,
+.review-outline a:focus-visible {
+  color: var(--accent);
+}
+
+/* ---------------- 章（h2）---------------- */
+.review-article h2 {
+  margin: 3.1em 0 1.05em;
+  padding-top: 1.5em;
+  border-top: 1px solid var(--line);
+  font-family: "Songti SC", "SimSun", serif;
+  font-size: clamp(21px, 2.4vw, 24px);
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  scroll-margin-top: 18px;
+}
+/* 首页第一处章标题紧接目录，不再加分隔线 */
+.review-article h2:first-of-type {
+  margin-top: 1.9em;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* ---------------- 节（h3）---------------- */
+.review-article h3 {
+  position: relative;
+  margin: 2.2em 0 0.7em;
+  padding-left: 15px;
+  font-size: 17.5px;
+  font-weight: 600;
+  line-height: 1.55;
+  scroll-margin-top: 18px;
+}
+.review-article h3::before {
+  content: "";
+  position: absolute;
+  top: 0.66em;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+}
+
+/* ---------------- 正文 ---------------- */
+.review-article p {
+  margin: 0 0 0.72em;
+  line-height: 1.9;
+  text-align: justify;
+}
+/* 每条要点前的字段名（类别/核心概念/重点内容…）作为检索锚点，统一用强调色 */
+.review-article p > strong:first-child,
+.review-article li > strong:first-child {
+  color: var(--accent);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.review-article code {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #f5f3ee;
+  font-size: 0.92em;
+}
+
+/* ---------------- 列表 ---------------- */
+.review-article ul,
+.review-article ol {
+  margin: 0.35em 0 1.1em;
+  padding-left: 1.35em;
+}
+.review-article li {
+  margin: 0.3em 0;
+  line-height: 1.85;
+}
+.review-article li::marker {
+  color: #b3b3a8;
+  font-size: 0.95em;
+}
+/* 二级要点：缩进收窄、标记改用空心圈，与一级要点拉开层级 */
+.review-article li > ul,
+.review-article li > ol {
+  margin: 0.3em 0 0.15em;
+  padding-left: 1.15em;
+  list-style: circle;
+}
+.review-article li > ul > li,
+.review-article li > ol > li {
+  margin: 0.18em 0;
+}
+/* 带下级列表的条目实际充当组标题：上方多留白，把同组要素箍在一起 */
+.review-article li:has(> ul),
+.review-article li:has(> ol),
+.review-article li li:has(> ul),
+.review-article li li:has(> ol) {
+  margin-top: 0.55em;
+}
+
+/* ---------------- 表格 ---------------- */
+.review-table {
+  margin: 1.5em 0 1.9em;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  scrollbar-width: thin;
+}
+.review-table:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.review-table table {
+  width: 100%;
+  min-width: 32rem;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.62;
+}
+.review-table th,
+.review-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.review-table thead th {
+  border-bottom: 1px solid #d8d6cb;
+  background: #f6f4ee;
+  color: #33332d;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.review-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.review-table tbody tr:hover {
+  background: #fbfaf6;
+}
+
+/* ---------------- 笔记目录页 ---------------- */
+.review-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 20px;
+  padding-inline: var(--rev-pad);
+}
+.review-card .card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 22px;
+}
+.review-card h2,
+.review-card p {
+  margin: 0;
+}
+.review-card h2 {
+  font-size: 17px;
+  line-height: 1.45;
+}
+.review-card p {
+  color: #575750;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.review-category,
+.review-open {
+  color: var(--accent);
+  font-size: 12.5px;
+}
+.review-open {
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+/* ---------------- 窄屏 ---------------- */
+@media (max-width: 720px) {
+  .review-article p {
+    text-align: left;
+  }
+  .review-article {
+    line-height: 1.85;
+  }
+  .review-outline ul {
+    column-count: 1;
+  }
+}
+
+
+/* ================= 分页 / 书签 / 书签夹（2026-11-25 加） =================
+   规则：
+   1. 工具栏固定在视口顶部，与版心同宽；未执行 JS 时不显示，页面按整篇平铺；
+   2. 每页一个 .rev-sheet，卡片（.review-article）只包裹当前页，页与页不并列；
+   3. 书签夹、目录都是右侧抽屉，宽度不超过 440px，Esc 或点遮罩关闭。 */
+
+.rev-topbar { display: none; }
+.rev-js .rev-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: block;
+  border-bottom: 1px solid var(--line);
+  background: rgba(247, 247, 243, 0.94);
+  -webkit-backdrop-filter: saturate(1.4) blur(8px);
+  backdrop-filter: saturate(1.4) blur(8px);
+}
+.rev-topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: var(--rev-w);
+  margin-inline: auto;
+  padding: 8px 0;
+  font-size: 13px;
+}
+.rev-tb {
+  flex: none;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+  color: #35352f;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.rev-tb:hover { border-color: #c9c9c0; color: var(--accent); }
+.rev-tb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rev-tb[disabled] { opacity: 0.45; cursor: default; }
+.rev-tb b { font-weight: 600; }
+.rev-tb-flag.is-on { border-color: var(--accent); color: var(--accent); background: #fdf4f1; }
+.rev-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rev-count b { color: var(--ink); font-weight: 600; }
+.rev-slash { margin: 0 4px; opacity: 0.6; }
+.rev-tb-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: #55554d;
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rev-tb-gap { flex: 1 1 auto; }
+
+/* ---------------- 分页本体 ---------------- */
+.review-main-paged { padding-top: clamp(18px, 2.6vw, 26px); }
+.rev-sheet { display: block; }
+.rev-js .rev-sheet:not(.is-current) { display: none; }
+.rev-js .rev-sheet.is-current { animation: rev-fade 0.18s ease-out; }
+/* 全文模式：所有页平铺（放在 :not(.is-current) 之后，同权重靠后生效） */
+.rev-js .rev-all .rev-sheet { display: block; }
+.rev-js .rev-all .rev-page-nav { display: none; }
+.rev-js .rev-all .rev-sheet + .rev-sheet { margin-top: 2.4em; padding-top: 2.4em; border-top: 1px solid var(--line); }
+@keyframes rev-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .rev-js .rev-sheet.is-current { animation: none; }
+}
+.rev-sheet > h2:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.rev-sheet > h3:first-child { margin-top: 0.4em; }
+/* 分页模式顶部有吸顶工具栏，锚点与页内跳转都要让开 64px */
+.rev-js .review-paged .review-article h2,
+.rev-js .review-paged .review-article h3 { scroll-margin-top: 64px; }
+
+.rev-page-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2.6em;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.rev-foot-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ---------------- 抽屉 ---------------- */
+.rev-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(28, 28, 24, 0.28);
+}
+.rev-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 94vw);
+  height: 100vh;
+  padding: 18px 20px 20px;
+  border-left: 1px solid var(--line);
+  background: #fbfaf6;
+  box-shadow: -14px 0 36px rgba(0, 0, 0, 0.08);
+  transform: translateX(103%);
+  transition: transform 0.22s ease;
+  overflow: hidden;
+}
+.rev-drawer.is-open { transform: translateX(0); }
+.rev-drawer-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.rev-drawer-head h2 {
+  margin: 0;
+  font-family: "Songti SC", "SimSun", serif;
+  font-size: 17px;
+  font-weight: 600;
+}
+.rev-x {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.rev-x:hover { color: var(--accent); border-color: #d8c2bb; }
+.rev-drawer-hint {
+  margin: 12px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.rev-drawer-foot {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* 抽屉里的目录：单栏、去边框 */
+.rev-outline-flat {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 12px 2px 8px;
+  border: 0;
+}
+.rev-outline-flat::before { display: none; }
+.rev-outline-flat ul { column-count: 1; }
+
+/* ---------------- 书签夹 ---------------- */
+.rev-bm-list {
+  flex: 1 1 auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.rev-bm-empty {
+  padding: 26px 4px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.rev-bm-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "jump del" "time del";
+  align-items: center;
+  gap: 2px 10px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.rev-bm-jump {
+  grid-area: jump;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.rev-bm-jump:hover .rev-bm-label { color: var(--accent); }
+.rev-bm-page {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rev-bm-label {
+  overflow: hidden;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.rev-bm-time {
+  grid-area: time;
+  padding-left: 2px;
+  color: #9a9a90;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.rev-bm-del {
+  grid-area: del;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: #a09a92;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.rev-bm-del:hover { border-color: #e6d7d2; background: #fdf4f1; color: var(--accent); }
+
+/* ---------------- 提示条 ---------------- */
+.rev-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 70;
+  max-width: min(92vw, 460px);
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(35, 35, 30, 0.92);
+  color: #f6f4ee;
+  font-size: 12.5px;
+  line-height: 1.5;
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  transition: opacity 0.22s, transform 0.22s;
+  pointer-events: none;
+}
+.rev-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------------- 窄屏 ---------------- */
+@media (max-width: 720px) {
+  .rev-topbar-inner { gap: 6px; padding-inline: 10px; }
+  .rev-tb { padding: 6px 8px; font-size: 12px; }
+  .rev-tb-title { display: none; }
+  .rev-count { font-size: 12px; }
+  .rev-bm-item { grid-template-columns: 1fr auto; }
+}
+
+/* ---------------- 打印：全篇铺开 ---------------- */
+@media print {
+  .rev-topbar, .rev-drawer, .rev-backdrop, .rev-page-nav, .rev-toast { display: none !important; }
+  .rev-sheet { display: block !important; page-break-after: always; }
+  .review-article { border: 0; }
+}

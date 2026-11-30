@@ -92,6 +92,39 @@ class RepairPreflightTest(unittest.TestCase):
         self.assertIn("role regression",err)
         self.assertEqual(self.book.read_bytes(),self.raw)
 
+    def test_heading_removal_is_bound_to_one_block_and_receipt(self):
+        self.payload["blocks"].insert(2, {"type": "heading", "page": 2, "text": "误认图内标注"})
+        self.raw = json.dumps(self.payload, ensure_ascii=False, indent=1).encode("utf8")
+        self.book.write_bytes(self.raw)
+        self.spec["expected_book_sha256"] = preflight.digest(self.raw)
+        self.spec["regions"][0]["start_prefix"] = "误认图内标注"
+        self.spec["heading_removal"] = {"page": 2, "sha256": "0" * 64}
+        self.save_plan()
+        rc, _, err = self.invoke("--describe")
+        self.assertEqual(rc, 1)
+        self.assertIn("does not match one", err)
+        self.spec["heading_removal"]["sha256"] = preflight.heading_fingerprint(self.payload["blocks"][2])
+        self.spec["regions"][0]["start_prefix"] = "本节标题"
+        self.spec["regions"][0]["blocks"].insert(0, {"type": "heading", "text": "错误的替换标题"})
+        self.save_plan()
+        rc, _, err = self.invoke("--describe")
+        self.assertEqual(rc, 1)
+        self.assertIn("would also change other heading", err)
+        self.spec["regions"][0]["start_prefix"] = "误认图内标注"
+        self.spec["regions"][0]["blocks"].pop(0)
+        self.save_plan()
+        self.review()
+        receipt = json.loads(self.approval.read_bytes())
+        self.assertEqual(receipt["heading_removal"], self.spec["heading_removal"])
+        rc, _, err = self.invoke()
+        self.assertEqual(rc, 1)
+        self.assertIn("--approval", err)
+        self.assertEqual(self.book.read_bytes(), self.raw)
+        rc, _, err = self.invoke("--approval", str(self.approval))
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual([b["text"] for b in json.loads(self.book.read_bytes())["blocks"]
+                          if b["type"] == "heading"], ["本节标题"])
+
     def test_release_holds_require_exact_identity(self):
         f=self.root / preflight.HOLD_FILE
         f.parent.mkdir(parents=True)

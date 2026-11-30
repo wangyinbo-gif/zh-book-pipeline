@@ -9,7 +9,7 @@ r"""书页手术工具：把「图注/图内标注/脚注/表格数字与正文�
 
 fixfile 结构：
     {
-      "book_dir": "{BOOKS}/某书",   # 必填，书目录绝对路径
+      "book_dir": "D:\软件开发\books\某书",   # 必填，书目录绝对路径
       "apply": true,                          # false/缺省 = 只试算不写盘
       "regions": [
         {"page": 136,
@@ -26,6 +26,8 @@ fixfile 结构：
   - 所有锚点在任一替换之前解析；区间不得重叠；从后往前替换，下标才不会被自己改动
   - $keep_figure 复用原 figure 块（保留 src/w/h/id），只覆盖 caption/y/page
   - 写盘前打印「净删除/净新增汉字」，必须人工确认删除项只是去重或错字，否则就是丢正文
+  - heading_removal 仅用于有原页证据的一个误标题。声明旧块的 page/sha256，
+    由 --describe 和 --approval 绑定书稿指纹及证据页，其余标题文字和数量逐项保留。
   - 自动备份 book.json.bak_<时间>_手术批
   - 改完必须跑：realign_chapters.py（章边界）→ pipeline.py recheck → proofread.py
   - 若该书有题库：块数一变就要 qbank.py reanchor，别裸改
@@ -89,19 +91,23 @@ def run_plan(args):
     before = json.loads(raw.decode("utf-8-sig"))
     actual = repair_preflight.digest(raw)
     expected = fix.get("expected_book_sha256")
+    heading_removal = fix.get("heading_removal")
+    if heading_removal is not None and not expected:
+        raise ValueError("heading removal requires the before-book SHA-256")
     if expected and actual != expected:
         raise ValueError("书稿已变化，计划失效")
     book = deepcopy(before)
     retained = amend(book, fix)
     applying = bool(fix.get("apply")) and not args.describe
     guarded = applying and repair_preflight.is_live(d)
-    if args.describe or guarded:
+    if args.describe or guarded or heading_removal is not None:
         if guarded and not expected:
             raise ValueError("主库计划必须填写改前书稿 SHA-256")
         if realign_book(book):
             raise ValueError("章锚点出现回退，需核实后重新提交计划")
         check_bounds(book)
-        receipt = repair_preflight.describe(d, raw, before, book, plan_bytes, retained)
+        receipt = repair_preflight.describe(d, raw, before, book, plan_bytes, retained,
+                                             heading_removal=heading_removal)
         if args.describe:
             print(json.dumps(receipt, ensure_ascii=False, indent=2))
         if guarded:

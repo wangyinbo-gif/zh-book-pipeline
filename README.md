@@ -46,7 +46,7 @@ python tools/pipeline.py one "inbox/some-book.pdf"           # 一本全链：�
 python tools/pipeline.py one "inbox/vertical-scan.pdf" --vertical --ear 书名,书名末三字
 python tools/pipeline.py post "books/some-book"              # 只重跑后处理（不重新识别）
 python tools/pipeline.py recheck "books/some-book"           # gate+textcheck+coverage → 质检.json
-python -m unittest discover -s tools                         # 工具回归（201 项，零数据依赖）
+python -m unittest discover -s tools                         # 工具回归（200+ 项，零数据依赖）
 
 # 干净 clone 就能跑：只导仓库自带样书（一册三页 + 一个图资产），不读 books/、题库/、笔记
 python tools/export_offline.py --demo --out _dist/样书-离线版
@@ -117,7 +117,7 @@ node server.js                                               # http://127.0.0.1:
 
 ## 测试与自动化（CI）
 
-- **smoke.yml**（每次 push）：语法 / 工具回归 unittest（201 项，含批处理护栏 G1–G6 与统计校验 C1–C4 回归）/ 示例样书结构 / 样书离线导出与校验 / 服务端安全 R1-R24（171 断言，Node 原生测试）/ 章锚回归（40 断言）。
+- **smoke.yml**（每次 push）：语法 / 工具回归 unittest（200+ 项，含批处理护栏 G1–G6 与统计校验 C1–C4 回归）/ 示例样书结构 / 样书离线导出与校验 / 服务端安全 R1-R24（171 断言，Node 原生测试）/ 章锚回归（40 断言）。
 - **e2e.yml**（workflow_dispatch + 相关路径 push + 每周五）：真实扫描 PDF 全链——`tests/e2e/gen_fixtures.py` 现场渲染公版夹具（无二进制入库、零版权），五阶段断言（渲染/OCR/结构/gate/schema），失败退出码 20-24 定位阶段。
 - **依赖可复现**：CI 安装 `pip install --no-deps -r requirements-ci.txt`（从本机 .venv 全闭包精确锁定，opencv 以同版本 headless 顶替防 libGL）；OCR 模型 SHA-256 清单 `tools/models/MODELS.sha256`（含随仓 PP-OCRv5 rec，`--verify-models` 逐个核）；`run_info.py` 为每次转换落盘 commit/依赖/模型/输入哈希。
 - **发版先验后发**：`release_verify.py` 在候选 SHA 上跑「语法 + 201 单测 + 两组 node 回归 + 样书导出校验」并落 JSON 记录（含产物树指纹），顺序与清单见 [docs/RELEASE.md](docs/RELEASE.md)。
@@ -126,12 +126,12 @@ node server.js                                               # http://127.0.0.1:
 ## 目录结构
 
 ```
-tools/            全部流水线/质检/修复/统计脚本（test_*.py 201 项回归随仓）
+tools/            全部流水线/质检/修复/统计脚本（test_*.py 200+ 项回归随仓）
 public/           阅读器前端（index/reader/practice + login + auth-client，零构建）
 server.js         本地书库服务器（零第三方依赖，安全回归 R1-R24）
 samples/          demo-book（自制 3 页样书）+ public_domain_sampling（公版抽样数据集）
 tests/e2e/        端到端夹具生成器 + 期望值（PDF 现场渲染不入库）
-docs/             QUALITY / SECURITY / ROUTE-SECURITY-MATRIX / VERTICAL-OCR / PUBLIC-SAMPLING / DATASET / ARCHITECTURE / RELEASE / MODELS
+docs/             QUALITY / SECURITY / ROUTE-SECURITY-MATRIX / VERTICAL-OCR / PUBLIC-SAMPLING / DATASET / ARCHITECTURE / RELEASE / MODELS / PAGE-TRUTH
 models/           竖排识别模型（PP-OCRv5 rec mobile，入库分发，SHA 见 tools/models/MODELS.sha256）
 ```
 

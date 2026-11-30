@@ -37,3 +37,9 @@ samples/**/proofread.json
 
 # gh CLI 本地状态目录（2026-11-26 教训：勿入仓）
 .local/
+
+# 发版验证记录（release_verify.py 生成，随 Release 附件保存，不入仓）
+reports/release-verify-*.json
+
+# 发版验证用的仓内临时目录（子进程 node 的 TMP/TEMP 指向这里）
+tmp-release/

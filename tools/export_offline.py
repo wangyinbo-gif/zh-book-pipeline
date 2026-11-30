@@ -115,6 +115,50 @@ def demo_books():
     return [(name, book, DEMO_DIR)]
 
 
+def figure_asset_problems(books):
+    """发布范围内的图引用体检：figure 块的 src 必须非空，且能在书目录里落到真实文件。
+
+    书内路径两种写法都要认：`assets/x.webp` 与 `assets\\\\x.webp`（JSON 里被转义的反斜杠）。
+    2026-11-29 的清理脚本只按正斜杠抽引用，把 7 本书 281 张仍在使用的图当成孤儿移走，
+    线上阅读器随即 404 —— 这一步就是把「引用还在、文件没了」挡在导出之前。
+    """
+    bad = []
+    for name, book, root in books:
+        for blk in book.get('blocks') or []:
+            if not isinstance(blk, dict) or blk.get('type') != 'figure':
+                continue
+            src = blk.get('src')
+            page = blk.get('page')
+            if not isinstance(src, str) or not src.strip():
+                bad.append({'book': name, 'page': page, 'src': src, 'reason': 'src 缺失'})
+                continue
+            parts = [p for p in src.replace('\\', '/').strip().split('/') if p not in ('', '.')]
+            if not parts or '..' in parts:
+                bad.append({'book': name, 'page': page, 'src': src, 'reason': 'src 不是书内路径'})
+                continue
+            if not os.path.isfile(os.path.join(root, *parts)):
+                bad.append({'book': name, 'page': page, 'src': src, 'reason': '文件不存在'})
+    return bad
+
+
+def report_figure_assets(bad, limit=20):
+    """打印图引用体检结果；有缺件返回 1，调用方据此 exit 2。"""
+    if not bad:
+        return 0
+    by_book = {}
+    for item in bad:
+        by_book[item['book']] = by_book.get(item['book'], 0) + 1
+    print('STOP 源图引用对不上：%d 处 / %d 本（发布范围内 figure 块）' % (len(bad), len(by_book)), flush=True)
+    for item in bad[:limit]:
+        print('  - 《%s》 p%s %s（%s）' % (item['book'], item['page'], item['src'], item['reason']), flush=True)
+    if len(bad) > limit:
+        print('  … 其余 %d 处略' % (len(bad) - limit), flush=True)
+    for name, n in sorted(by_book.items(), key=lambda kv: -kv[1]):
+        print('  · %s：%d 处' % (name, n), flush=True)
+    print('先补回文件或改引用，再重跑导出（包不写盘）。', flush=True)
+    return 1
+
+
 def qbank_index():
     """与 server.js 同规则：递归 <=3 层、跳过 _ 目录、同 bookId 取最浅。"""
     found = {}
@@ -396,6 +440,10 @@ def build(out_dir, copy=False, dry_run=False, no_assets=False, demo=False):
     t0 = time.time()
     books = demo_books() if demo else list_books()
     banks = {} if demo else qbank_index()
+    bad = figure_asset_problems(books)
+    if bad:
+        report_figure_assets(bad)
+        raise SystemExit(2)
     if dry_run:
         asset_bytes = 0
         asset_files = 0
@@ -559,8 +607,13 @@ def main():
         if held:
             detail = '\n'.join(f'- {name}：{status}' for name, status in held.items())
             ap.exit(2, 'STOP 离线发布存在尚未核清的历史书稿：\n' + detail + '\n')
+        bad = figure_asset_problems(list_books())
+        if bad:
+            report_figure_assets(bad)
+            raise SystemExit(2)
         if args.release_preflight:
             print('PASS 离线发布历史阻断台账')
+            print('PASS 源图引用：figure 块全部落到书内文件')
             return
     report = build(out_dir, copy=args.copy, dry_run=args.dry_run, no_assets=args.no_assets)
     if args.zip and not args.dry_run:

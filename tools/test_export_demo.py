@@ -17,6 +17,7 @@ ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 
 import repair_preflight  # noqa: E402
+import export_offline  # noqa: E402
 
 
 def run_export(*args, cwd=ROOT):
@@ -137,6 +138,51 @@ class ReleasePreflightCliTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         self.assertTrue(marker.is_file() and marker.read_text(encoding='utf-8') == 'keep me')
         self.assertFalse((out / '导出报告.json').exists())
+
+
+class FigureAssetGateTest(unittest.TestCase):
+    """导出前的源图引用体检（2026-11-29 清理把 281 张在用的图移走的回归闸门）。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / 'assets').mkdir()
+        (self.root / 'assets' / 'ok.webp').write_bytes(b'RIFFxxxxWEBP')
+
+    def book(self, *srcs, root=None):
+        blocks = [{'type': 'figure', 'page': i + 1, 'src': s} for i, s in enumerate(srcs)]
+        return ('某书', {'blocks': blocks}, str(root or self.root))
+
+    def test_forward_slash_resolves(self):
+        self.assertEqual(export_offline.figure_asset_problems([self.book('assets/ok.webp')]), [])
+
+    def test_backslash_src_resolves(self):
+        # 真实形态：book.json 原文是 "assets\\\\ok.webp"，json 解析后是单反斜杠
+        book = json.loads('{"blocks":[{"type":"figure","page":3,"src":"assets\\\\ok.webp"}]}')
+        self.assertEqual(export_offline.figure_asset_problems([('某书', book, str(self.root))]), [])
+
+    def test_missing_file_is_reported(self):
+        bad = export_offline.figure_asset_problems([self.book('assets/gone.webp')])
+        self.assertEqual(len(bad), 1)
+        self.assertEqual(bad[0]['reason'], '文件不存在')
+        self.assertEqual((bad[0]['book'], bad[0]['page']), ('某书', 1))
+
+    def test_blank_src_is_reported(self):
+        for src in ('', '   ', None, 0):
+            with self.subTest(src=src):
+                bad = export_offline.figure_asset_problems([self.book(src)])
+                self.assertEqual([b['reason'] for b in bad], ['src 缺失'])
+
+    def test_traversal_is_reported(self):
+        for src in ('../ok.webp', 'assets/../../ok.webp', '/'):
+            with self.subTest(src=src):
+                bad = export_offline.figure_asset_problems([self.book(src)])
+                self.assertEqual([b['reason'] for b in bad], ['src 不是书内路径'])
+
+    def test_non_figure_blocks_are_ignored(self):
+        book = {'blocks': [{'type': 'paragraph', 'text': 'x'}, {'type': 'figure', 'src': 'assets/ok.webp'}]}
+        self.assertEqual(export_offline.figure_asset_problems([('某书', book, str(self.root))]), [])
 
 
 if __name__ == '__main__':

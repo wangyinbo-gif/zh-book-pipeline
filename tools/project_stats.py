@@ -7,9 +7,11 @@
 权威口径（与 tools/booklist.py 现行定义一致，即 pipeline "chapters2" 阶段
 c1_chapters.py 写入 stats.chapters 的值）：
     chapters = Σ books/*/book.json 的 stats.chapters
-注意：这不是 len(book["chapters"]) 数组长度。二者历史上会分叉（见
-_workbook 记录 stats考古.md），632（README/booklist）vs 636（历史 Release）
-就是这条口径差 4 章所致，唯一来源是《城市意象》附录重建后数组=12 而 stats.chapters=8。
+并要求与该书 chapters[] 数组长度一致（diagnostics 里 delta 必须为 0）。
+2026-12-01 前《城市意象》字段 8、数组 12（rebuild_cities_chapters.py 时代落盘后未回写，
+全库唯一一本），造成 786 vs 790 的 4 章分叉；现按「数组里每条都是可导航章节段
+（卷首/前言/附录/书目/后记一并计入，与其余 54 本一致）」把该书字段改为 12，delta 归零。
+今后 delta != 0 一律视为该书 stats 陈旧，落哪本修哪本，不改口径。
 
 配注口径（2026-11-29 统一定义，P0 交接口径统一批）：
     paired = Σ 每本书 figure 块中 caption 去空白后非空的数量（以正式稿图块为源）
@@ -43,14 +45,15 @@ except Exception:
 
 # 口径版本（改统计定义时必须 +1，check_stats 依赖它识别口径）
 STATS_SCHEMA_VERSION = "1.0"
-RULE_VERSION = "V1.2-chapters-from-stats.chapters"
+RULE_VERSION = "V1.3-chapters-array-aligned"
 
 # 章节口径说明（写进 JSON.rule 供人读、供 CI 校验存在）
 CHAPTER_RULE = (
     "chapters = Σ books/*/book.json:stats.chapters（= pipeline chapters2 阶段 "
-    "c1_chapters.py 落盘值；书数固定为主库 books/ 下含 book.json 的目录）。"
-    "不等于 Σ len(chapters[]) 数组长度——历史上《城市意象》附录重建后数组=12 而 "
-    "stats.chapters=8，造成 636(数组) vs 632(stats) 的 4 章分叉。"
+    "c1_chapters.py 落盘值；书数固定为主库 books/ 下含 book.json 的目录），"
+    "并要求与 Σ len(chapters[]) 相等（diagnostics.chapters_stats_vs_array_delta 必须为 0）。"
+    "分叉只允许是某本 stats 陈旧，不得改口径：《城市意象》字段 8 / 数组 12 已在 2026-12-01 "
+    "按「数组条目即章节段」改正为 12，786→790，delta 0。"
 )
 
 # 题库口径：同 bookId 取正式件（非 _backups/_parts/_归档）中题数最多的一份。

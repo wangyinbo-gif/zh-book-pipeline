@@ -119,6 +119,11 @@ def answer_source(q):
         opts = [strip_opt(o) for o in (q.get('options') or [])]
         ai = ord(q.get('answer') or 'A') - 65
         return opts[ai] if 0 <= ai < len(opts) else ''
+    if q.get('type') == 'multi':
+        opts = [strip_opt(o) for o in (q.get('options') or [])]
+        ans = str(q.get('answer') or '')
+        parts = [opts[ord(c) - 65] for c in ans if 0 <= ord(c) - 65 < len(opts)]
+        return '；'.join(parts)
     a = q.get('answer')
     if isinstance(a, list):
         return ' '.join(str(x) for x in a)
@@ -144,18 +149,24 @@ def check_extra(qs, book, chs, blocks):
             bt = blocks[bi].get('type')
             if bt and bt != 'paragraph':
                 errs.append('%s 锚点是 %s 块（应指向 paragraph 正文块）' % (qid, bt))
-        if q.get('type') == 'choice':
+        if q.get('type') in ('choice', 'multi'):
             opts = [strip_opt(o) for o in (q.get('options') or [])]
             nn = [norm(o) for o in opts]
             if '' in nn:
                 errs.append('%s 有空选项' % qid)
             if len(set(nn)) != len(nn):
                 errs.append('%s 选项重复' % qid)
-            ai = ord(q.get('answer') or 'A') - 65
-            if not (0 <= ai < len(opts)):
-                errs.append('%s 答案键越界' % qid)
+            if q.get('type') == 'choice':
+                ai = ord(q.get('answer') or 'A') - 65
+                if not (0 <= ai < len(opts)):
+                    errs.append('%s 答案键越界' % qid)
+            else:  # multi：逐个字母核对键位
+                letters = 'ABCDEF'[:len(opts)]
+                for c in set(str(q.get('answer') or '')):
+                    if c not in letters:
+                        errs.append('%s 多选答案键越界: %s' % (qid, c))
             for mm in re.finditer(r'故\s*([ABCD])\s*(?:正确|对|符合|是答案|为答案)', str(q.get('explain') or '')):
-                if mm.group(1) != q.get('answer'):
+                if q.get('type') == 'choice' and mm.group(1) != q.get('answer'):
                     errs.append('%s 解析写“故%s正确/对”但答案键是%s' % (qid, mm.group(1), q.get('answer')))
         if q.get('type') == 'blank':
             st = re.sub(r'_{2,}|＿{2,}', '', str(q.get('stem') or ''))

@@ -6,7 +6,8 @@
 """
 
 import io, os, json, glob, re, time
-root = r'D:\软件开发'
+from paths import ROOT
+root = ROOT
 B = os.path.join(root,'books')
 # 题库：同 bookId 取题数最多的一份（正式版）
 banks = {}

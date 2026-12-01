@@ -437,7 +437,7 @@ def cmd_check(args):
         qid = q.get('id', '?')
         seen_id[qid] = seen_id.get(qid, 0) + 1
         t = q.get('type')
-        if t not in ('choice', 'blank', 'term', 'short'):
+        if t not in ('choice', 'blank', 'term', 'short', 'multi', 'judge'):
             errs.append('%s 题型非法: %r' % (qid, t))
         for f in ('stem', 'section', 'page', 'block', 'answer', 'explain', 'difficulty', 'tags'):
             if q.get(f) in (None, '', []):
@@ -453,10 +453,23 @@ def cmd_check(args):
                 if cid in ranges and not (ranges[cid][0] <= b < ranges[cid][1]):
                     errs.append('%s block 不在 %s 范围' % (qid, cid))
         if t == 'choice':
-            if len(q.get('options') or []) != 4:
-                errs.append('%s 选项数 %d' % (qid, len(q.get('options') or [])))
-            if q.get('answer') not in ('A', 'B', 'C', 'D'):
+            if len(q.get('options') or []) not in (4, 5, 6):
+                errs.append('%s 选项数 %d（choice 应为 4-6）' % (qid, len(q.get('options') or [])))
+            if q.get('answer') not in ('A', 'B', 'C', 'D', 'E', 'F'):
                 errs.append('%s 答案非法: %r' % (qid, q.get('answer')))
+        elif t == 'multi':
+            opts = q.get('options') or []
+            if not (4 <= len(opts) <= 6):
+                errs.append('%s 选项数 %d（multi 应为 4-6）' % (qid, len(opts)))
+            letters = 'ABCDEF'[:len(opts)] if opts else ''
+            ans = q.get('answer')
+            if (not isinstance(ans, str) or len(ans) < 2
+                    or len(set(ans)) != len(ans)
+                    or any(c not in letters for c in ans)):
+                errs.append('%s 多选答案非法: %r（须为选项范围内 2 个以上不重复字母）' % (qid, ans))
+        elif t == 'judge':
+            if q.get('answer') not in ('√', '×'):
+                errs.append('%s 判断答案非法: %r（应为 √ 或 ×）' % (qid, q.get('answer')))
         elif t == 'blank':
             ans = q.get('answer')
             n = len(re.findall(r'_{2,}', str(q.get('stem') or '')))

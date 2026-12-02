@@ -13,6 +13,7 @@
       + review/（复习笔记）+ data/routes.js + data/books.js + offline-api.js
       + books/<hash>/assets/ + 使用说明.txt
 """
+from paths import BOOKS, DIST, PUBLIC, QBANK, ROOT  # 目录归档后统一
 import argparse
 import hashlib
 import json
@@ -28,13 +29,24 @@ if __package__:
 else:
     from build_review_notes import build_review_notes
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BOOKS = os.path.join(ROOT, 'books')
-QBANK = os.path.join(ROOT, '题库')
-PUBLIC = os.path.join(ROOT, 'public')
-DEMO_DIR = os.path.join(ROOT, 'samples', 'demo-book')
-DEFAULT_OUT = os.path.join(ROOT, '_dist', '筑学书库-离线版')
-DEFAULT_DEMO_OUT = os.path.join(ROOT, '_dist', '样书-离线版')
+ROOT = ROOT
+BOOKS = BOOKS
+QBANK = QBANK
+PUBLIC = PUBLIC
+
+
+def _samples_dir():
+    """样书目录：主库在 <root>\\03_发布产物\\samples；扁平布局（公仓）在 <root>\\samples。"""
+    grouped = os.path.join(ROOT, '03_发布产物', 'samples')
+    if os.path.isdir(grouped):
+        return grouped
+    flat = os.path.join(ROOT, 'samples')
+    return flat if os.path.isdir(flat) else grouped
+
+
+DEMO_DIR = os.path.join(_samples_dir(), 'demo-book')
+DEFAULT_OUT = os.path.join(DIST, '筑学书库-离线版')
+DEFAULT_DEMO_OUT = os.path.join(DIST, '样书-离线版')
 SHARED = ['style.css', 'practice.css', 'shelf.js', 'reader.js', 'chapter-anchors.js', 'practice.js', 'offline-api.js', 'auth-client.js']
 SKIP_DIR_PREFIX = '_'
 # 这些格式已经压缩过，zip 里用 STORED，别再浪费 CPU

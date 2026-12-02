@@ -13,13 +13,14 @@
 
 说明：这是通用版，不动题库/_dump.py（那本是《建筑概论》专用）。
 """
+from paths import BOOKS, QBANK, ROOT  # 目录归档后统一
 import json, os, sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = ROOT
 
 
 def load_book(book_id):
-    p = os.path.join(ROOT, 'books', book_id, 'book.json')
+    p = os.path.join(BOOKS, book_id, 'book.json')
     if not os.path.exists(p):
         raise SystemExit('书稿不存在：%s\n（bookId 必须是 books\\ 下的目录名）' % p)
     with open(p, encoding='utf-8') as f:
@@ -76,7 +77,7 @@ def main():
 
     book = load_book(book_id)
     ranges = chapter_ranges(book)
-    outdir = os.path.join(ROOT, '题库', '_parts', book_id)
+    outdir = os.path.join(QBANK, '_parts', book_id)
 
     if not target:
         print('《%s》 %s' % (book.get('bookTitle') or book_id, book_id))

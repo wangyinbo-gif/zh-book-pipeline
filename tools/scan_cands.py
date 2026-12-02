@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """对全库「横向扁长」候选图做 OCR，判定是否为文字截图，结果写 tools/_fake_candidates.json"""
+from paths import ROOT, BOOKS  # 目录归档后新增
 import json
-from paths import ROOT
 import os
 import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-B = os.path.join(ROOT, "books")
+B = BOOKS
 norm = lambda s: re.sub(r"[^\u4e00-\u9fff]", "", s or "")
 
 

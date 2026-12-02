@@ -7,11 +7,11 @@
   T3 跳过：无表题且无现有块 → 只登记到存疑，不凭空造结构
 得分 = 实填行数×2 - 空列数×3 - 碎列惩罚
 """
+from paths import ROOT, BOOKS  # 目录归档后新增
 import io, json, os, re, shutil, sys, time
-from paths import ROOT
 from collections import Counter
 
-d = os.path.join(ROOT, "books", "建筑物理（第三版） (柳孝图)")
+d = os.path.join(BOOKS, "建筑物理（第三版） (柳孝图)")
 fp = os.path.join(d, "book.json")
 raw = lambda s: re.sub(r"\s", "", s or "")
 HAN = re.compile(r"[\u4e00-\u9fff]")

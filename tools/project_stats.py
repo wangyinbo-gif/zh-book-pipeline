@@ -28,6 +28,7 @@ c1_chapters.py 写入 stats.chapters 的值）：
     python tools/project_stats.py --snapshot <tag>      # 另存 reports/snapshots/<tag>.json（拒绝覆盖）
     python tools/project_stats.py --quiet               # 只写文件少打印
 """
+from paths import ROOT, BOOKS, QBANK, REPORTS, DOCS  # 目录归档后修正
 import argparse
 import glob
 import io
@@ -69,6 +70,18 @@ DATA_RE = re.compile(r"<!-- STATS-DATA (\{.*?\}) -->")
 # 单一权威现状页（交接文档/现状.md）：骨架里的 {{BLOCK}} 由生成器替换为 human_block()。
 # 骨架里不写任何统计数字——全篇数字只能来自生成器，防人工手写漂移。
 STATUS_REL = os.path.join("交接文档", "现状.md")
+
+
+def status_doc_path(root):
+    """定位单一权威现状页：默认根走 05_工作记录与文档\\交接文档\\现状.md；
+    其它根（公仓/单测临时目录）优先扁平 <root>/交接文档/现状.md。"""
+    if os.path.abspath(root) == os.path.abspath(ROOT):
+        return DOCS and os.path.join(DOCS, "现状.md")
+    flat = os.path.join(root, STATUS_REL)
+    grouped = os.path.join(root, "05_工作记录与文档", STATUS_REL)
+    if os.path.isfile(flat) or not os.path.isdir(os.path.dirname(grouped)):
+        return flat
+    return grouped
 STATUS_SKELETON = """# 交接文档 · 现状（单一权威现状页）
 
 > **用途**：本页是「全库现在有多少本 / 多少页 / 多少字 / 多少章 / 多少图 / 题库多少套多少题 / 门禁多少本通过」的唯一权威出处。其他文档需要引用现状时，只写指向本页的链接，不再手抄数字。
@@ -96,13 +109,26 @@ def root_from_args(arg_root):
     env = os.environ.get("BOOKROOT")
     if env:
         return env
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return ROOT
+
+
+def _data_sub(root, sub, grouped_default):
+    """定位数据子目录：默认根走 paths 常量；其它根先试分组布局
+    <root>/01_书库数据/<sub>，不存在再回退扁平 <root>/<sub>（公仓与单测临时目录）。"""
+    if os.path.abspath(root) == os.path.abspath(ROOT):
+        return grouped_default
+    grouped = os.path.join(root, "01_书库数据", sub)
+    return grouped if os.path.isdir(grouped) else os.path.join(root, sub)
 
 
 def load_bank_counts(root):
-    """返回 {bookId: 题数}，只认正式件（排除备份目录）。"""
+    """返回 {bookId: 题数}，只认正式件（排除备份目录）。
+
+    题库根目录由 paths.QBANK 给出（归档后在 01_书库数据\\题库）；传入的 root
+    若与默认根不同（BOOKROOT 覆盖或 --root 指定），则按该根重新拼。
+    """
     banks = {}
-    qdir = os.path.join(root, "题库")
+    qdir = _data_sub(root, "题库", QBANK)
     for fp in glob.glob(os.path.join(qdir, "**", "*.json"), recursive=True):
         base = os.path.basename(fp)
         if base.startswith("_") or ".bak" in base:
@@ -126,7 +152,7 @@ def load_bank_counts(root):
 
 def compute(root):
     """核心统计：扫描 books/*/book.json + 题库 + 质检.json。幂等，除时间戳外稳定。"""
-    bdir = os.path.join(root, "books")
+    bdir = _data_sub(root, "books", BOOKS)
     banks = load_bank_counts(root)
 
     books = []
@@ -329,7 +355,8 @@ def apply_status(path, stats):
 
 
 def write_snapshot(root, tag, stats):
-    sdir = os.path.join(root, "reports", "snapshots")
+    sdir = os.path.join(REPORTS, "snapshots") if os.path.abspath(root) == os.path.abspath(ROOT) \
+        else os.path.join(root, "03_发布产物", "reports", "snapshots")
     os.makedirs(sdir, exist_ok=True)
     safe = re.sub(r"[^0-9A-Za-z._-]", "_", tag)
     if not safe:
@@ -369,7 +396,9 @@ def main():
 
     root = root_from_args(args.root)
     stats = compute(root)
-    out = os.path.join(root, "reports", "project_stats.json")
+    out = os.path.join(REPORTS, "project_stats.json") \
+        if os.path.abspath(root) == os.path.abspath(ROOT) \
+        else os.path.join(root, "03_发布产物", "reports", "project_stats.json")
     _dump_json(out, stats)
 
     if args.readme:
@@ -381,9 +410,9 @@ def main():
     # 单一权威现状页：显式 --status 优先；给 --readme 时默认同步（--no-status 关闭）
     status_path = None
     if args.status:
-        status_path = os.path.join(root, STATUS_REL) if args.status == "auto" else args.status
+        status_path = status_doc_path(root) if args.status == "auto" else args.status
     elif args.readme and not args.no_status:
-        status_path = os.path.join(root, STATUS_REL)
+        status_path = status_doc_path(root)
     if status_path:
         op, changed = apply_status(status_path, stats)
         if not args.quiet:

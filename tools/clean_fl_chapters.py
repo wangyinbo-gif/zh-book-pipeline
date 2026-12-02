@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """清理 弗莱彻建筑史 的章节：丢掉误识别的「章」（如「第557章」「第37章 和第44章…」），
 把被丢弃章的内容并入前一章。"""
+from paths import ROOT, NEEDS_MANUAL  # 目录归档后新增
 import json
-from paths import ROOT
 import os
 import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-Q = os.path.join(ROOT, "需人工处理", "未达标书稿")
+Q = os.path.join(NEEDS_MANUAL, "未达标书稿")
 GOOD = re.compile(r"^第\s?(\d{1,3})\s?章\s*([\u4e00-\u9fff][^，。；：、（）()]{1,28})$")
 
 

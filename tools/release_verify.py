@@ -18,6 +18,7 @@
 
 退出码：0 = 全部通过；2 = 有检查失败（记录仍然写出）；3 = 环境缺工具（记录写出，标 skip）
 """
+from paths import REPORTS, ROOT  # 目录归档后统一
 import argparse
 import hashlib
 import json
@@ -190,7 +191,7 @@ def main():
         "failed": [s["name"] for s in failed],
         "skipped": [s.get("name") for s in skipped],
     }
-    out_path = args.out or os.path.join(ROOT, "reports", "release-verify-%s.json" % head[:12])
+    out_path = args.out or os.path.join(REPORTS, "release-verify-%s.json" % head[:12])
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(record, f, ensure_ascii=False, indent=1)

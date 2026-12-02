@@ -2,16 +2,15 @@
 """重新生成 书单.md（44 本当前数字 + 题库题数）。
 
 用法：python tools\\booklist.py
-数据来源：books\\*\\book.json 的 stats/shelfCategory + 题库\\**\\*.json（同书取题数最多的一份）
+数据来源：01_书库数据\\books\\*\\book.json 的 stats/shelfCategory
+          + 01_书库数据\\题库\\**\\*.json（同书取题数最多的一份）
 """
 
+from paths import BOOKS as B, QBANK, DOCS
 import io, os, json, glob, re, time
-from paths import ROOT
-root = ROOT
-B = os.path.join(root,'books')
 # 题库：同 bookId 取题数最多的一份（正式版）
 banks = {}
-for fp in glob.glob(os.path.join(root,'题库','**','*.json'), recursive=True):
+for fp in glob.glob(os.path.join(QBANK,'**','*.json'), recursive=True):
     if any(seg in fp for seg in ('_backups', '_parts', '_归档', '作废')): continue
     base = os.path.basename(fp)
     if base.startswith('_') or '.bak' in base: continue
@@ -67,7 +66,7 @@ L.append('## 扩展书籍（%d 本） · %.1f 万字 · %s 页' % (len(ext), sum
 L.append('')
 L += table(ext, 1)
 L.append('')
-p = os.path.join(root, '交接文档', '书单.md')
+p = os.path.join(DOCS, '书单.md')
 io.open(p+'.tmp','w',encoding='utf-8',newline='\n').write('\n'.join(L))
 os.replace(p+'.tmp', p)
 print('交接文档/书单.md 重新生成：', len(L), '行 |', len(rows), '本 | 页', tp, '| 字', tc, '| 章', tch, '| 图', tf, '| 配注', tp2, '| 题库', tq)

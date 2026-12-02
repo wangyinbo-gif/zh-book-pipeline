@@ -26,6 +26,7 @@
                             [--verify-models] [--regen]
 退出码即上表；stdout 每阶段以 [STAGE n/5] 开头，便于 CI 日志切片。
 """
+from paths import ROOT, WORKLOG  # 目录归档后统一
 import argparse
 import difflib
 import glob
@@ -361,11 +362,11 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="真实 PDF 端到端 CI 检查（退出码 20/21/22/23/24）")
     default_fixtures = os.environ.get("ZB_E2E_FIXTURES") or next(
         (c for c in [os.path.join(ROOT, "tests", "e2e"),
-                     os.path.join(ROOT, "_工作记录", "工程V1.2_20261126", "e2e_assets")]
+                     os.path.join(WORKLOG, "工程V1.2_20261126", "e2e_assets")]
          if os.path.isdir(c)), os.path.join(ROOT, "tests", "e2e"))
     ap.add_argument("--fixtures-dir", default=default_fixtures)
     ap.add_argument("--out", default=os.environ.get(
-        "ZB_E2E_OUT", os.path.join(ROOT, "_工作记录", "工程V1.2_20261126", "e2e_out")))
+        "ZB_E2E_OUT", os.path.join(WORKLOG, "工程V1.2_20261126", "e2e_out")))
     ap.add_argument("--only", default="all", choices=["all", "horizontal", "vertical"])
     ap.add_argument("--regen", action="store_true", help="强制重渲染夹具")
     ap.add_argument("--verify-models", action="store_true", help="只做模型 SHA 复核")

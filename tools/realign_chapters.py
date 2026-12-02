@@ -54,7 +54,13 @@ def dump_json_preserving(obj, fmt):
         s = s.replace("\n", nl)
     return s
 
-B = str(Path(__file__).resolve().parents[1] / "books")
+# 2026-12-03 归档后 tools 在 <root>\06_程序与配置\tools 下，parents[1] 只到 06_程序与配置，
+# 不再是项目根 —— 统一取 paths.ROOT（自适应分组/扁平布局）。
+try:
+    from paths import BOOKS as _BOOKS
+    B = str(_BOOKS)
+except ImportError:  # 独立运行时兜底
+    B = str(Path(__file__).resolve().parents[1] / "books")
 
 
 def key(b):

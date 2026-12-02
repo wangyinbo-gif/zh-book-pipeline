@@ -15,6 +15,7 @@
     books/<书名>/assets/*.webp  裁出来的插图
     books/<书名>/report.json    质量报告
 """
+from paths import BOOKS, INBOX, ROOT  # 目录归档后统一
 import os
 import re
 import sys
@@ -31,7 +32,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = ROOT
 PDF2BOOK = os.path.join(ROOT, "tools", "pdf2book.py")
 
 
@@ -116,8 +117,8 @@ def convert_one(pdf_path, out_root, args):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default=os.path.join(ROOT, "待转换书籍"))
-    ap.add_argument("--output", default=os.path.join(ROOT, "books"))
+    ap.add_argument("--input", default=INBOX)
+    ap.add_argument("--output", default=BOOKS)
     ap.add_argument("--from-page", type=int, default=1)
     ap.add_argument("--to-page", type=int, default=0)
     ap.add_argument("--force", action="store_true")

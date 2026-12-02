@@ -16,6 +16,7 @@
   7 zip（可选）：条目数、顶层目录、中文文件名的 UTF-8 标记、条目数与目录一致
 失败时退出码 1，并列出前若干条失败明细。
 """
+from paths import DIST, ROOT  # 目录归档后统一
 import argparse
 import json
 import os
@@ -23,8 +24,8 @@ import re
 import sys
 import zipfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_DIR = os.path.join(ROOT, '_dist', '筑学书库-离线版')
+ROOT = ROOT
+DEFAULT_DIR = os.path.join(DIST, '筑学书库-离线版')
 REQUIRED = ['index.html', 'style.css', 'practice.css', 'shelf.js', 'reader.js', 'chapter-anchors.js', 'practice.js',
             'offline-api.js', 'data/routes.js', 'data/books.js', '使用说明.txt', '版本.txt']
 SCRIPT_TAGS = {'index.html': 'shelf.js', 'reader-': 'reader.js', 'practice-': 'practice.js'}

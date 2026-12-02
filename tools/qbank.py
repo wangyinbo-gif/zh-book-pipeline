@@ -20,12 +20,13 @@
   - 所有写盘均为「写 .tmp -> 校验 -> os.replace」原子替换
   - 失败返回非 0 退出码，便于串进脚本
 """
+from paths import BOOKS, QBANK, ROOT  # 目录归档后统一
 import argparse, difflib, glob, json, os, re, shutil, sys, datetime
 import qbank_extra as QE
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-QBANK = os.path.join(ROOT, '题库')
-BOOKS = os.path.join(ROOT, 'books')
+ROOT = ROOT
+QBANK = QBANK
+BOOKS = BOOKS
 PARTS = os.path.join(QBANK, '_parts')
 PREFIX_FILE = os.path.join(QBANK, '_prefixes.json')
 

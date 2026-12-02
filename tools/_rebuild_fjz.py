@@ -18,8 +18,8 @@
   python tools\\_rebuild_fjz.py apply --dry           # 只算不写
   python tools\\_rebuild_fjz.py apply                 # 写回 book.json（自动备份）
 """
+from paths import ROOT, WORKLOG  # 目录归档后新增
 import io
-from paths import ROOT
 import json
 import os
 import re
@@ -29,7 +29,7 @@ import time
 from collections import Counter
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-sys.path.insert(0, os.path.join(ROOT, "_工作记录", "古建史与全库审查"))
+sys.path.insert(0, os.path.join(WORKLOG, "古建史与全库审查"))
 import common as C
 
 import numpy as np

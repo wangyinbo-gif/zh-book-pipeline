@@ -15,6 +15,7 @@
 3. python.exe 直接写桌面会被 Windows「受控文件夹访问」拒绝（PermissionError）。
    现在自动退回工作区 _dist/，并打印一条 PowerShell 复制命令给你手工搬过去。
 """
+from paths import DIST, QBANK, ROOT  # 目录归档后统一
 import argparse
 import datetime
 import hashlib
@@ -23,7 +24,7 @@ import sys
 import time
 import zipfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = ROOT
 PREFIX = '筑学书库完整版/'
 STORE_EXT = {'.webp', '.png', '.jpg', '.jpeg', '.gif', '.mp4', '.pdf', '.zip', '.woff2', '.ttf', '.otf'}
 SKIP_NAMES = {'Thumbs.db', '.DS_Store', 'desktop.ini'}
@@ -33,7 +34,7 @@ SKIP_DIR_PREFIX = '_'
 
 def bank_dirs():
     """自动发现 题库/*_资料（新增书不会漏）。"""
-    qb = os.path.join(ROOT, '题库')
+    qb = QBANK
     out = []
     if os.path.isdir(qb):
         for d in sorted(os.listdir(qb)):
@@ -43,7 +44,7 @@ def bank_dirs():
 
 
 def bank_pointers():
-    qb = os.path.join(ROOT, '题库')
+    qb = QBANK
     out = []
     if os.path.isdir(qb):
         for f in sorted(os.listdir(qb)):
@@ -166,7 +167,7 @@ def main():
 
     dest = args.out or os.path.join(os.path.expanduser('~'), 'Desktop', name)
     if not writable(os.path.dirname(dest) or '.'):
-        fb_dir = os.path.join(ROOT, '_dist')
+        fb_dir = DIST
         os.makedirs(fb_dir, exist_ok=True)
         fb = os.path.join(fb_dir, name)
         print('!! 目标目录不可写（多半是 Windows「受控文件夹访问」拦了 python.exe）')

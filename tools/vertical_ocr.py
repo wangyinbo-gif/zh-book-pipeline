@@ -37,7 +37,6 @@ r"""竖排单页 OCR（S2 生产模块，参数化版）
     删除任何 *+deskew-v1.json 即回到投产前行为（可整体回退）。
 """
 from __future__ import annotations
-from paths import ROOT
 
 import hashlib
 import json

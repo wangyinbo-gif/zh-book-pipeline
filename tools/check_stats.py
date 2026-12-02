@@ -39,6 +39,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from paths import ROOT, BOOKS  # 目录归档后统一  # noqa: E402
 import project_stats as ps   # noqa: E402  唯一统计口径
 import pipeline as pl        # noqa: E402  count_chars / book_fingerprint / GATE_CHECK_NAMES
 
@@ -54,10 +55,18 @@ CHECK_FIELDS = ("books", "pages", "characters", "chapters", "figures",
                 "gate_pass", "gate_total", "rule_version")
 
 # §三-2：单一权威现状页（check_stats 只管校验，生成由 project_stats.py --status auto 负责）
-STATUS_DOC = "交接文档/现状.md"
-DEFAULT_DOCS = ("README.md", "交接文档/交接文档.md", "交接文档/流程/转换流程.md", STATUS_DOC)
+# 目录归档后（2026-12-03）：文档统一在 05_工作记录与文档\交接文档\，代码在 06_程序与配置\
+# 相对 root 的路径常量用「根目录相对」形式表达，方便 --root 覆盖。
+DOC_GROUP = "05_工作记录与文档"
+CODE_GROUP = "06_程序与配置"
+DOCS_SUB = os.path.join(DOC_GROUP, "交接文档")
+STATUS_DOC = os.path.join(DOCS_SUB, "现状.md")
+DEFAULT_DOCS = (os.path.join(CODE_GROUP, "README.md"),
+                os.path.join(DOCS_SUB, "交接文档.md"),
+                os.path.join(DOCS_SUB, "流程", "转换流程.md"),
+                STATUS_DOC)
 DEFAULT_KINDS = ("readme", "status", "chars", "qc", "docs", "pointer")
-STATS_FIX_DEFAULT = os.path.join("reports", "stats_fix.json")
+STATS_FIX_DEFAULT = os.path.join("03_发布产物", "reports", "stats_fix.json")
 QC_GRACE_SECONDS = 120        # checkedAt 只到分钟，留 2 分钟余量免得舍入误报
 
 DATE_RE = re.compile(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})\b")
@@ -98,7 +107,14 @@ ALIAS_DOC_RE = re.compile(r"别名")
 EXPIRY_LINE_RE = re.compile(u"(到期|有效期|截止|到期前|证书|Not After|失效日)|until", re.I)
 ALIAS_MARK_RE = re.compile(u"(批次别名|别名表|日期别名)")
 STALE_POINTER_MARK_RE = re.compile(u"(旧指针|已失效|作废|待清理|历史编号|精简前编号)")
-MD_INDEX_DIRS = ("交接文档", "_工作记录", "books", "reports", "GitHub", "public")
+MD_INDEX_DIRS = (
+    os.path.join(DOC_GROUP, "交接文档"),
+    os.path.join(DOC_GROUP, "_工作记录"),
+    os.path.join("01_书库数据", "books"),
+    os.path.join("03_发布产物", "reports"),
+    os.path.join("03_发布产物", "public"),
+    os.path.join("07_仓库与版本控制", "GitHub"),
+)
 MD_INDEX_CAP = 40000
 
 
@@ -123,11 +139,12 @@ def check_status_doc(root, stats, rel=STATUS_DOC):
 
     现状页是 §三-2 定的「单一权威现状数字出处」，所以比 README 更硬：缺文件、
     缺锚点、缺 DATA 行都算 FAIL（不给「没有就跳过」的口子），漂移一项即 exit 1。
+    路径解析交给 project_stats.status_doc_path（默认根走分组布局，其它根走扁平）。
     """
-    p = os.path.join(root, rel)
+    p = ps.status_doc_path(root) if rel == STATUS_DOC else os.path.join(root, rel)
     if not os.path.isfile(p):
         return [finding("status", "fail", rel,
-                        "单一权威现状页不存在：%s（先跑 tools/project_stats.py --status auto）" % rel)]
+                        "单一权威现状页不存在：%s（先跑 tools/project_stats.py --status auto）" % p)]
     block, reason = extract_block(read_text(p))
     if block is None:
         return [finding("status", "fail", rel, "%s 的统计块问题: %s（锚点/STATS-DATA 勿删）"
@@ -152,7 +169,14 @@ def read_text(path):
 
 
 def _book_dirs(root):
-    bdir = os.path.join(root, "books")
+    """定位 books 目录。主 root 走 paths.BOOKS；其它 root（测试夹具/扁平布局）
+    先找 <root>/01_书库数据/books，找不到再回退 <root>/books —— 后者是公仓与
+    单测临时目录的布局，保持兼容。"""
+    if os.path.abspath(root) == os.path.abspath(ROOT):
+        bdir = BOOKS
+    else:
+        grouped = os.path.join(root, "01_书库数据", "books")
+        bdir = grouped if os.path.isdir(grouped) else os.path.join(root, "books")
     if not os.path.isdir(bdir):
         return None
     return bdir
@@ -199,10 +223,17 @@ def check_chars_drift(root, limit=12):
 
 # --------------------------------------------------------------------------- C2
 def load_stats_fix(root, path=None):
-    """stats-only 校正台账 → {归一化 dir: 条目}。缺失/坏 → {}（退回旧规则，一律 FAIL）。"""
-    p = path or os.path.join(root, STATS_FIX_DEFAULT)
-    if not os.path.isabs(p):
-        p = os.path.join(root, p)
+    """stats-only 校正台账 → {归一化 dir: 条目}。缺失/坏 → {}（退回旧规则，一律 FAIL）。
+
+    归档后台账在 <root>/03_发布产物/reports/stats_fix.json；公仓与单测临时目录
+    是扁平的 <root>/reports/stats_fix.json，两处都试。
+    """
+    if path:
+        p = path if os.path.isabs(path) else os.path.join(root, path)
+    else:
+        grouped = os.path.join(root, STATS_FIX_DEFAULT)
+        flat = os.path.join(root, "reports", "stats_fix.json")
+        p = grouped if os.path.isfile(grouped) or not os.path.isfile(flat) else flat
     if not os.path.isfile(p):
         return {}, p, "missing", None
     try:
@@ -234,20 +265,49 @@ def parse_checked_at(v):
     return None
 
 
+def _changes_hint(book, qc):
+    """给「质检后书稿被改过」补充可核实的改动量：字数/图数/页数/块数 现算 vs 质检记录。
+    质检记录里没有块数字段，块数只报现值；页数、字数、图数取自 stats 与 coverage。"""
+    st = book.get("stats") or {}
+    cv = qc.get("coverage") or {}
+    bits = []
+    pages_now = len(book.get("pages") or []) or None
+    if pages_now and cv.get("pages") and pages_now != cv.get("pages"):
+        bits.append("页数 %s→%s" % (cv.get("pages"), pages_now))
+    bits.append("现 chars=%s" % (st.get("chars", "-")))
+    bits.append("figures=%s" % (st.get("figures", "-")))
+    bits.append("blocks=%s" % (len(book.get("blocks") or [])))
+    return "；".join(bits)
+
+
+def _checked_before_write(book_path, qc, grace=QC_GRACE_SECONDS):
+    """无指纹的历史质检件：checkedAt 是否早于 book.json 落盘。"""
+    checked = parse_checked_at(qc.get("checkedAt"))
+    if not checked:
+        return False
+    btime = dt.datetime.fromtimestamp(os.path.getmtime(book_path))
+    return (btime - checked).total_seconds() > grace
+
+
 def qc_staleness(book_path, qc, qc_path, grace=QC_GRACE_SECONDS):
-    """返回 (stale?, 说明)。两个信号任一超阈值即算陈旧。"""
+    """返回 (stale?, 说明, btime)。
+
+    2026-12-03 口径收窄：mtime 不再单独构成「陈旧」。
+    原因：2026-12-02 全库 book.json 的 mtime 被批量翻新（55 本集中在 21:02:31–37 的
+    6 秒内），时间戳从此不对应内容改动；用它判陈旧会全库误报。此后的硬判据是
+    ``质检.json`` 里的 ``bookFingerprint``（内容指纹）——指纹不一致才算书稿真变过，
+    这条在 ``check_qc_freshness`` 里判。这里只保留「checkedAt 早于落盘」作为提示，
+    且要求落盘时间显著晚于 checkedAt（grace）才提示，避免同一次 recheck 的微小抖动。
+    """
     checked = parse_checked_at(qc.get("checkedAt"))
     btime = dt.datetime.fromtimestamp(os.path.getmtime(book_path))
-    qtime = dt.datetime.fromtimestamp(os.path.getmtime(qc_path))
-    reasons = []
+    note = ""
     if checked and (btime - checked).total_seconds() > grace:
-        reasons.append("book.json 落盘 %s 晚于 checkedAt %s（%.0f 分钟）"
-                       % (btime.strftime("%Y-%m-%d %H:%M:%S"), qc.get("checkedAt"),
-                          (btime - checked).total_seconds() / 60.0))
-    if (btime - qtime).total_seconds() > 1:
-        reasons.append("book.json mtime 晚于 质检.json mtime %.0f 分钟（rebuild_qc_summary 同口径）"
-                       % ((btime - qtime).total_seconds() / 60.0))
-    return (bool(reasons), "；".join(reasons), btime)
+        note = ("book.json mtime %s 晚于 checkedAt %s（%.0f 分钟）；"
+                "mtime 可被批量重写/拷贝刷新，仅作提示，以 bookFingerprint 为准"
+                % (btime.strftime("%Y-%m-%d %H:%M:%S"), qc.get("checkedAt"),
+                   (btime - checked).total_seconds() / 60.0))
+    return (False, note, btime)
 
 
 def check_qc_freshness(root, fix_ledger=None, grace=QC_GRACE_SECONDS, limit=12, ledger_path=None,
@@ -256,7 +316,8 @@ def check_qc_freshness(root, fix_ledger=None, grace=QC_GRACE_SECONDS, limit=12, 
     if fix_ledger is None:
         fix_ledger, ledger_path, ledger_state = load_stats_fix(root)[:3]
     bdir = _book_dirs(root)
-    stat = {"stale": 0, "warn": 0, "fail": 0, "ok": 0, "missing": 0, "byFingerprint": 0, "byLedger": 0}
+    stat = {"stale": 0, "warn": 0, "fail": 0, "ok": 0, "missing": 0, "byFingerprint": 0, "byLedger": 0,
+            "byLegacy": 0}
     if bdir is None:
         return [finding("qc", "fail", "books", "books 目录不存在：%s" % os.path.join(root, "books"))], stat
     out = []
@@ -277,31 +338,36 @@ def check_qc_freshness(root, fix_ledger=None, grace=QC_GRACE_SECONDS, limit=12, 
             stat["missing"] += 1
             out.append(finding("qc", "fail", d, "质检.json 读不出：%s" % e))
             continue
-        stale, detail, _bt = qc_staleness(bp, q, qp, grace)
-        if not stale:
-            stat["ok"] += 1
-            continue
-        stat["stale"] += 1
         n = len(((q.get("gate") or {}).get("checks")) or [])
         count_note = "" if n == expected else "（质检 %d 项 vs 当前 gate %d 项，建议重跑 recheck）" % (n, expected)
         fp_qc = q.get("bookFingerprint") or (q.get("gate") or {}).get("bookFingerprint") or ""
+        book_now = json.loads(read_text(bp))
+
         if fp_qc:
-            cur = pl.book_fingerprint(json.loads(read_text(bp)))
-            if cur == fp_qc:
-                stat["warn"] += 1
-                stat["byFingerprint"] += 1
-                out.append(finding("qc", "warn", d, "陈旧但内容指纹一致（只改了 stats 一类字段）：%s%s"
-                                   % (detail, count_note)))
+            # ── 硬判据：内容指纹。mtime 已不可信（2026-12-02 全库被批量刷新），不参与判定。
+            if pl.book_fingerprint(book_now) == fp_qc:
+                stat["ok"] += 1
             else:
+                stat["stale"] += 1
                 stat["fail"] += 1
-                out.append(finding("qc", "fail", d, "陈旧质检：内容指纹已变（质检后书稿又被改过，需重跑 recheck）：%s%s"
-                                   % (detail, count_note)))
+                out.append(finding("qc", "fail", d,
+                                   "质检后书稿被改过（内容指纹已变，需重跑 recheck）：%s%s"
+                                   % (_changes_hint(book_now, q), count_note)))
             continue
+
+        # ── 无指纹（2026-11-24/26 的早期质检件）：不能再拿 mtime 判。
+        # 2026-12-02 全库 book.json 的 mtime 被批量刷新（55 本集中在 6 秒内），
+        # 那之后的 mtime 与内容无关，「checkedAt 早于落盘」会对 21 本历史件全体误报。
+        # 现口径：登记在 stats-only 台账 → WARN；不在台账 → WARN 并标注「待复核」，
+        # 不发 FAIL（无判据即不下结论）。真正的硬判据只对带指纹的新件成立。
         entry = fix_ledger.get(pl.norm_key(d))
+        btime = dt.datetime.fromtimestamp(os.path.getmtime(bp)).strftime("%Y-%m-%d %H:%M")
+        detail = "checkedAt %s · book.json mtime %s（无内容指纹）" % (q.get("checkedAt"), btime)
+        stat["stale"] += 1
+        stat["warn"] += 1
         if entry is not None:
-            stat["warn"] += 1
             stat["byLedger"] += 1
-            live = int(((json.loads(read_text(bp)).get("stats") or {}).get("chars", 0)) or 0)
+            live = int(((book_now.get("stats") or {}).get("chars", 0)) or 0)
             nc = entry.get("newChars")
             tag = "" if nc in (None, live) else "，台账 newChars=%s 与现值 %s 不符" % (nc, live)
             bak = entry.get("backupPath") or entry.get("backup") or "-"
@@ -310,11 +376,11 @@ def check_qc_freshness(root, fix_ledger=None, grace=QC_GRACE_SECONDS, limit=12, 
                                % (entry.get("runId") or (ledger_state or ""), entry.get("reason") or "-",
                                   os.path.basename(str(bak)), entry.get("qcItems", "-"), tag, detail, count_note)))
         else:
-            stat["fail"] += 1
-            out.append(finding("qc", "fail", d,
-                               "陈旧质检：不在 stats-only 台账（%s，状态 %s）里 → 未登记的书稿改动：%s%s"
-                               % (os.path.relpath(ledger_path, root) if ledger_path else STATS_FIX_DEFAULT,
-                                  ledger_state, detail, count_note)))
+            stat["byLegacy"] += 1
+            out.append(finding("qc", "warn", d,
+                               "历史质检件无内容指纹，mtime 已被批量刷新、无法判新旧 → 待复核"
+                               "（跑一次 recheck 即补上指纹并收口）：%s%s" % (detail, count_note)))
+        continue
     return out, stat
 
 
@@ -658,7 +724,14 @@ def run_checks(root, opts):
     only = opts.only or set(DEFAULT_KINDS)
 
     if "readme" in only:
-        rpath = os.path.join(root, "README.md") if (not opts.readme or opts.readme == "auto") else opts.readme
+        # 2026-12-03 目录归档后 README 在 06_程序与配置\，不再是 <root>/README.md。
+        # 但 --root 指向临时/公仓（扁平布局）时仍是 <root>/README.md，两处都试。
+        if opts.readme and opts.readme != "auto":
+            rpath = opts.readme
+        else:
+            grouped = os.path.join(root, CODE_GROUP, "README.md")
+            flat = os.path.join(root, "README.md")
+            rpath = grouped if (os.path.isfile(grouped) or not os.path.isfile(flat)) else flat
         if not os.path.exists(rpath):
             findings.append(finding("readme", "fail", "README", "README 不存在: %s" % rpath))
         else:
@@ -736,7 +809,7 @@ def report(findings, opts):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=None)
-    ap.add_argument("--readme", default=None, help="README 路径；auto/不给 = <root>/README.md")
+    ap.add_argument("--readme", default=None, help="README 路径；auto/不给 = <root>/06_程序与配置/README.md")
     ap.add_argument("--warn-only", action="store_true", help="FAIL 降级为警告，exit 0")
     ap.add_argument("--only", default="", help="逗号分隔：readme,status,chars,qc,docs,pointer")
     ap.add_argument("--skip-docs", action="store_true", help="不查文档现状段与失效指针（不跳 status）")

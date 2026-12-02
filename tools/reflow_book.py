@@ -37,6 +37,8 @@
 
 from __future__ import annotations
 
+from paths import ROOT  # 目录归档后统一
+
 import argparse
 import json
 import re

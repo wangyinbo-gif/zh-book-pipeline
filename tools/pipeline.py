@@ -30,8 +30,8 @@
 
 每个阶段在书目录写 .pipeline.json 记录进度；改参数（--scale）会重跑 convert 之后的阶段。
 """
+from paths import ROOT, BOOKS, DOCS, WORKLOG  # 目录归档后新增
 import argparse
-from paths import ROOT
 import concurrent.futures
 import difflib
 import glob
@@ -49,9 +49,9 @@ try:
 except Exception:
     pass
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = ROOT
 TOOLS = os.path.join(ROOT, "tools")
-BOOKS = os.path.join(ROOT, "books")
+BOOKS = BOOKS
 PY = sys.executable
 MARKER = ".pipeline.json"
 
@@ -935,8 +935,24 @@ def write_recheck(book_dir, data):
         json.dump(data, f, ensure_ascii=False, indent=1)
 
 
+def _docs_dir():
+    """交接文档目录，随 pl.ROOT 变化重解析（单测会把 ROOT 换到临时目录）。
+
+    主库：DOCS = <原ROOT>\\05_工作记录与文档\\交接文档 → 换 ROOT 后仍按同名分组拼；
+    扁平布局（公开仓/夹具）：<root>\\交接文档 —— 分组目录不存在时回退于此。
+    """
+    root = globals().get("ROOT") or ROOT
+    grouped = os.path.join(root, "05_工作记录与文档", "交接文档")
+    flat = os.path.join(root, "交接文档")
+    if os.path.isdir(grouped):
+        return grouped
+    if os.path.isdir(flat):
+        return flat
+    return grouped
+
+
 def qc_summary_path():
-    return os.path.join(ROOT, "交接文档", "质检-复查汇总.md")
+    return os.path.join(_docs_dir(), "质检-复查汇总.md")
 
 
 def qc_summary_rows():
@@ -1671,7 +1687,7 @@ import datetime as _dt
 import hashlib
 
 BJ_TZ = _dt.timezone(_dt.timedelta(hours=8))          # 固定 UTC+8，不依赖 Windows 上常缺的 tzdata
-GUARD_DIR = os.path.join(ROOT, "_工作记录", "批处理护栏")
+GUARD_DIR = os.path.join(WORKLOG, "批处理护栏")
 LOCK_NAME = "batch.lock.json"
 JOURNAL_NAME = "batch_runs.jsonl"
 APPROVAL_NAME = "重转批准清单.json"

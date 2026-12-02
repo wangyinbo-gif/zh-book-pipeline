@@ -100,6 +100,16 @@ class Base(unittest.TestCase):
                 os.utime(os.path.join(bd, "book.json"), (t, t))
         return bd
 
+    def make_changed(self, name, b, q):
+        """先按 q 落盘质检，再把书稿正文改掉——模拟「质检后书稿又被改过」。
+        2026-12-03 起陈旧判据只有内容指纹，光推 mtime 不算数，必须真改内容。"""
+        bd = self.make(name, b, q)
+        b2 = json.loads(json.dumps(b))
+        b2["blocks"][0]["text"] = b2["blocks"][0]["text"] + "【质检后补入的正文】"
+        b2["stats"]["chars"] = pl.count_chars(b2)
+        wj(os.path.join(bd, "book.json"), b2)
+        return bd
+
     def sync_readme(self):
         """把 README 的统计块刷成现算，保证 readme 判据不干扰其它检查。"""
         rp = os.path.join(self.root, "README.md")
@@ -130,14 +140,19 @@ class CharsDriftTest(Base):
 
 class QcFreshnessTest(Base):
     def test_stale_qc_without_ledger_fails(self):
-        self.make("旧质检书", book("旧质检书"), fresh_qc(), bump_book=True)
+        # 有指纹 + 内容真改了 → 指纹不一致 → FAIL（2026-12-03 起的硬判据）
+        self.make_changed("旧质检书", book("旧质检书"), fresh_qc())
+        bd = os.path.join(self.books, "旧质检书")
+        q = json.loads(rf(os.path.join(bd, "质检.json")))
+        q["bookFingerprint"] = "sha256:" + "0" * 64      # 模拟「质检时记的是旧内容」
+        wj(os.path.join(bd, "质检.json"), q)
         code, findings, info, _out = run(self.root, only={"qc"})
         self.assertEqual(code, 1)
-        self.assertEqual(info["ledger"]["state"], "missing")
         self.assertTrue([f for f in findings if f["key"] == "旧质检书" and f["severity"] == "fail"])
-        self.assertIn("不在 stats-only 台账", findings[0]["msg"])
+        self.assertIn("内容指纹已变", findings[0]["msg"])
 
     def test_ledger_hit_downgrades_to_warn(self):
+        # 无指纹（历史件）→ 退回 mtime 判 → 命中 stats-only 台账 → WARN
         self.make("旧质检书", book("旧质检书"), fresh_qc(), bump_book=True)
         wj(os.path.join(self.root, "reports", "stats_fix.json"),
            {"runId": "20261127_0913", "books": [{"dir": "旧质检书", "oldChars": 1,
@@ -150,11 +165,34 @@ class QcFreshnessTest(Base):
         self.assertEqual(f["severity"], "warn")
         self.assertIn("stats-only 台账", f["msg"])
 
+    def test_mtime_only_is_not_stale(self):
+        """有内容指纹时，只推 mtime、内容没变 → 不算陈旧。
+        （2026-12-02 全库 55 本 book.json 被批量刷新 mtime 的教训：时间戳不能当判据。）"""
+        b = book("只刷时间书")
+        bd = self.make("只刷时间书", b, None)
+        wj(os.path.join(bd, "质检.json"), fresh_qc(fingerprint=pl.book_fingerprint(b)))
+        t = os.path.getmtime(os.path.join(bd, "质检.json")) + 3600
+        os.utime(os.path.join(bd, "book.json"), (t, t))
+        code, findings, info, _out = run(self.root, only={"qc"})
+        self.assertEqual(code, 0, findings)
+        self.assertEqual([x for x in findings if x["key"] == "只刷时间书"], [])
+
+    def test_legacy_qc_without_fingerprint_is_warn_not_fail(self):
+        """无指纹的历史质检件：mtime 已被批量刷新、无判据 → WARN「待复核」，不发 FAIL。"""
+        self.make("无指纹书", book("无指纹书"), fresh_qc(), bump_book=True)
+        code, findings, info, _out = run(self.root, only={"qc"})
+        self.assertEqual(code, 0, findings)
+        f = [x for x in findings if x["key"] == "无指纹书"][0]
+        self.assertEqual(f["severity"], "warn")
+        self.assertIn("待复核", f["msg"])
+        self.assertEqual(info["qc"]["byLegacy"], 2)  # 夹具里的「正常书」也是无指纹件
+        self.assertEqual(info["qc"]["fail"], 0)
+
     def test_fingerprint_equal_warn_differs_fail(self):
         b = book("指纹书")
         bd = self.make("指纹书", b, None)
         wj(os.path.join(bd, "质检.json"), fresh_qc(fingerprint=pl.book_fingerprint(b)))
-        # 只改 stats.chars（台账没有这本书）→ 指纹一致 → WARN
+        # 只改 stats.chars（台账没有这本书）→ 指纹一致 → 不是陈旧
         b2 = json.loads(json.dumps(b))
         b2["stats"]["chars"] = b2["stats"]["chars"] + 12345
         wj(os.path.join(bd, "book.json"), b2)
@@ -162,7 +200,7 @@ class QcFreshnessTest(Base):
         os.utime(os.path.join(bd, "book.json"), (t, t))
         code, findings, info, _out = run(self.root, only={"qc"})
         self.assertEqual(code, 0, findings)
-        self.assertEqual([x for x in findings if x["key"] == "指纹书"][0]["severity"], "warn")
+        self.assertEqual([x for x in findings if x["key"] == "指纹书"], [])
         # 改内容 → 指纹变 → FAIL
         b3 = json.loads(json.dumps(b2))
         b3["blocks"][0]["text"] = "被改过的正文"
@@ -174,14 +212,15 @@ class QcFreshnessTest(Base):
 
     def test_missing_qc_and_old_gate_count(self):
         self.make("无质检书", book("无质检书"), None)
-        self.make("旧版项数", book("旧版项数"), qc("2026-01-01 10:00", checks=8), bump_book=True)
-        wj(os.path.join(self.root, "reports", "stats_fix.json"), {"books": [{"dir": "旧版项数"}]})
+        # 8 项旧版质检件 + 书稿被改 → 指纹对不上，走「质检项数」提示
+        self.make_changed("旧版项数", book("旧版项数"), qc("2026-01-01 10:00", checks=8,
+                                                          fingerprint="sha256:deadbeef"))
         code, findings, _info, _out = run(self.root, only={"qc"})
         self.assertEqual(code, 1)
         self.assertTrue([f for f in findings if f["key"] == "无质检书" and "缺 质检.json" in f["msg"]])
-        warn = [f for f in findings if f["key"] == "旧版项数"][0]
-        self.assertEqual(warn["severity"], "warn")
-        self.assertIn("建议重跑 recheck", warn["msg"])   # 8 项 vs 当前 12 项
+        f = [f for f in findings if f["key"] == "旧版项数"][0]
+        self.assertEqual(f["severity"], "fail")
+        self.assertIn("建议重跑 recheck", f["msg"])   # 8 项 vs 当前 12 项
 
 
 class DocsNumberTest(Base):

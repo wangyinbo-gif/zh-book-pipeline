@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 '''把 ch-N.new.json 汇总成 build 需要的 ch-N.json（不覆盖原始草稿）。'''
+from paths import ROOT, QBANK  # 目录归档后新增
 import io, json, os, shutil, sys
-from paths import ROOT
-DIR = os.path.join(ROOT, "题库", "_parts", "中国建筑史  潘谷西)")
+DIR = os.path.join(QBANK, "_parts", "中国建筑史  潘谷西)")
 dry = '--apply' not in sys.argv
 plan = json.load(io.open(os.path.join(DIR, '_plan.json'), encoding='utf-8'))
 tot, miss, per = 0, [], {}

@@ -5,10 +5,16 @@ import json
 from pathlib import Path
 
 from pipeline import block_text, count_chars
+from paths import ROOT as _PROJECT_ROOT
 from realign_chapters import detect_json_format, dump_json_preserving
 
-ROOT = Path(__file__).resolve().parents[1]
-HOLD_FILE = Path("_工作记录/20261127_1635_P0收口/待核轮次.json")
+# 2026-12-03 归档后 tools 在 <root>\06_程序与配置\tools 下，parents[1] 只到 06_程序与配置，
+# 不再是项目根 —— 统一取 paths.ROOT（它能自适应分组/扁平布局）。
+ROOT = Path(_PROJECT_ROOT)
+#: 台账相对路径（相对项目根）。2026-12-03 归档后 _工作记录 移到 05_工作记录与文档\ 下，
+#: 但公仓/扁平布局仍可能是 <root>/_工作记录 —— 解析时按「分组优先、扁平回退」两处都试。
+HOLD_REL = "_工作记录/20261127_1635_P0收口/待核轮次.json"
+HOLD_FILE = Path("05_工作记录与文档") / HOLD_REL
 ROLES = ("note", "table", "heading", "caption", "figure")
 
 
@@ -148,7 +154,9 @@ def release_holds(root=None, ledger=None):
         if not path.is_absolute():
             path = Path.cwd() / path
     else:
-        path = base / HOLD_FILE
+        grouped = base / "05_工作记录与文档" / HOLD_REL
+        flat = base / HOLD_REL
+        path = grouped if grouped.is_file() or not flat.is_file() else flat
     if not path.is_file():
         raise ValueError("发布台账不存在：%s" % path)
     try:

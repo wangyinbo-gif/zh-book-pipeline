@@ -40,7 +40,6 @@
 
 ```bash
 pip install pymupdf pypdfium2 opencv-python-headless rapidocr-onnxruntime pillow numpy
-export BOOKROOT=/path/to/library    # 其下 books/ 题库/ data/ inbox/
 
 python tools/pipeline.py one "inbox/some-book.pdf"           # 一本全链：下表 8 阶段
 python tools/pipeline.py one "inbox/vertical-scan.pdf" --vertical --ear 书名,书名末三字
@@ -65,6 +64,25 @@ node server.js                                               # http://127.0.0.1:
 | proofread | `proofread.py` | 校对清单.md（必看/参考分级）+ proofread.json |
 | preview | `pipeline.py` | 翻页预览 preview.html |
 | recheck | `pipeline.py recheck` | 三态第①②层复跑，写 质检.json 与报告「复查」节 |
+
+### 用独立书库目录启动
+
+在仓库根目录运行。服务从 `BOOKROOT` 下的 `books/`、`题库/` 和 `data/` 读取书库数据，网页默认使用仓库自带的 `public/`。书库自带 `public/` 目录时，优先使用该目录。
+
+**Windows PowerShell**
+
+```powershell
+$env:BOOKROOT = 'D:\我的书库'
+node server.js
+```
+
+**macOS 或 Linux**
+
+```bash
+BOOKROOT=/path/to/library node server.js
+```
+
+打开 `http://127.0.0.1:4590` 即可访问书架。
 
 ## 功能一览
 

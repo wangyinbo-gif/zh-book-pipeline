@@ -6,7 +6,8 @@
  * 覆盖：
  *   1) public/chapter-anchors.js 与 tests/chapter_anchors/cases.json 的共用用例
  *      （同一份用例也被 tools/test_chapter_anchors.py 读取，两端实现漂移会同时挂）
- *   2) 起真实 server.js（BOOKROOT=临时库）走 /api/search：
+ *   2) 起真实 server.js（BOOKROOT=独立临时库），验证内置网页和书库 API。
+ *      /api/search 覆盖
  *      旧块 id 锚点、整数锚点、无法解析的锚点三种书，核对章标签/页/块坐标
  */
 const fs = require('fs');
@@ -59,7 +60,6 @@ const BROKEN_BLOCKS = [
 
 function mkRoot(books) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zh-anchor-'));
-  fs.mkdirSync(path.join(root, 'public'), { recursive: true });
   fs.mkdirSync(path.join(root, 'data'), { recursive: true });
   fs.mkdirSync(path.join(root, '题库'), { recursive: true });
   fs.mkdirSync(path.join(root, 'books'), { recursive: true });
@@ -128,6 +128,13 @@ async function runApi() {
     child = startServer(port, root);
     const base = 'http://127.0.0.1:' + port;
     await waitHealth(base);
+
+    const home = await fetch(base + '/');
+    check('独立 BOOKROOT 使用内置书架', home.status === 200 &&
+      await home.text() === fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'), home.status);
+    const script = await fetch(base + '/chapter-anchors.js');
+    check('独立 BOOKROOT 可加载内置脚本', script.status === 200 &&
+      await script.text() === fs.readFileSync(path.join(ROOT, 'public', 'chapter-anchors.js'), 'utf8'), script.status);
 
     const l1 = await search(base, '阿尔法', 'legacy-anchor');
     check('legacy: page-1 hit belongs to chapter 1', l1.hits.length === 1 && l1.hits[0].chapter === 1,

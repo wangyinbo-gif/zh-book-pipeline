@@ -13,7 +13,10 @@ const crypto = require('crypto');
 const chapterAnchors = require('./public/chapter-anchors.js');
 
 const ROOT = process.env.BOOKROOT ? path.resolve(process.env.BOOKROOT) : __dirname;
-const PUBLIC = path.join(ROOT, 'public');
+const publicOverride = path.join(ROOT, 'public');
+const PUBLIC = fs.statSync(publicOverride, { throwIfNoEntry: false })?.isDirectory()
+  ? publicOverride
+  : path.join(__dirname, 'public');
 const BOOKS = path.join(ROOT, 'books');
 const DATA = path.join(ROOT, 'data');
 const QBANK = path.join(ROOT, '题库');

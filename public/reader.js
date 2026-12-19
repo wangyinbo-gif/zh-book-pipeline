@@ -55,6 +55,8 @@
   let bookmarks = [];
   let blockEls = [];     // 块下标 → 该块渲染出的 DOM 元素（段落跨页会拆成多个 <p>）
   let sourceBi = null;   // 当前高亮的出处块下标
+  let blockRanges = [];  // 块下标 → 每个分段覆盖的原文字符区间 {s,e}
+  let sourcePage = null; // 出处落点页：命中引文时是引文所在页，否则是块首页
   let sourceBanner = null;
 
   /* ---------------- 数据 ---------------- */
@@ -116,8 +118,16 @@
     // 支持从题库跳转：?page=N（1 起）或 ?block=N（正文块下标，更精确）
     const qBlock = parseInt(params.get('block'), 10);  const qTerm = String(params.get("term") || "").slice(0, 96);  const qCh = Number.parseInt(params.get("chapter"), 10);
     const qPage = parseInt(params.get('page'), 10);
+    // quote=题库逐字引文，alt=正确选项/填空答案文本；有引文时按引文落页，
+    // 免得长段跨页时读者停在段首那一页、还得再翻一页才看见答案。
+    const qQuote = String(params.get('quote') || '').slice(0, 300);
+    const qAlt = String(params.get('alt') || '').slice(0, 160);
     const info = window.__readerInfo || {};
-    if (Number.isFinite(qBlock) && info.blockPage && info.blockPage[qBlock] != null) {
+    const loc = (Number.isFinite(qBlock) && qBlock >= 0 && qBlock < blocks.length)
+      ? resolveSource(qBlock, qQuote, qAlt) : null;
+    if (loc && loc.page != null) {
+      show(loc.page);
+    } else if (Number.isFinite(qBlock) && info.blockPage && info.blockPage[qBlock] != null) {
       show(info.blockPage[qBlock]);
     } else if (Number.isFinite(qPage) && qPage > 0 && qPage <= pages.length) {
       show(qPage - 1);
@@ -130,7 +140,11 @@
     els.pageInput.placeholder = '1–' + pages.length;
     renderBookmarks();
     markBookmarks();
-    if (Number.isFinite(qBlock) && blockEls[qBlock]) highlightSource(qBlock);    if (qTerm) highlightTerm(qTerm);
+    if (Number.isFinite(qBlock) && blockEls[qBlock]) highlightSource(qBlock, loc);
+    if (qTerm) highlightTerm(qTerm);
+    window.__sourceLoc = loc;
+    // 验收脚本用：给定块号与引文，返回落点页与命中方式（无副作用，不改 DOM）
+    window.__readerLocate = (bi, quote, alt) => resolveSource(bi, quote, alt);
   }
 
   function renderChrome() {
@@ -210,6 +224,8 @@
     let cur = null;
     let curIndex = -1;
     const blockPage = [];
+    const segPages = [];   // 块下标 → 每个分段所在页（与 blockEls 同序）
+    const segRanges = [];  // 块下标 → 每个分段覆盖的原文字符区间 {s, e, page}
 
     function newPage() {
       const d = document.createElement('div');
@@ -288,32 +304,44 @@
       }
       return best;
     }
-    function tagBlock(bi, el) {
+    // start/len 是该分段在原文块里的字符区间；引文定位靠它把字偏移换算成页。
+    function tagBlock(bi, el, start, len) {
       if (bi == null) return el;
       el.dataset.block = String(bi);
-      (blockEls[bi] || (blockEls[bi] = [])).push(el);
+      if (!blockEls[bi]) {
+        blockEls[bi] = [];
+        segPages[bi] = [];
+        segRanges[bi] = [];
+        // 以块第一次实际渲染到的页为准：flowParagraph 可能在写块前换页。
+        blockPage[bi] = curIndex;
+      }
+      blockEls[bi].push(el);
+      segPages[bi].push(curIndex);
+      segRanges[bi].push({ s: start || 0, e: (start || 0) + (len || 0), page: curIndex });
       return el;
     }
     function flowParagraph(text, bi) {
       let rest = text;
+      let off = 0;          // 已排版的字符偏移（用于把引文位置映射到页）
       let guard = 0;
       while (rest.length && guard++ < 200) {
         const el = para(rest);
         cur.appendChild(el);
-        if (!over()) { tagBlock(bi, el); return; }
+        if (!over()) { tagBlock(bi, el, off, rest.length); return; }
         cur.removeChild(el);
         const fit = findFit(rest);
         if (fit <= 0) {
           if (cur.childNodes.length === 0) {
             const only = para(rest);
             cur.appendChild(only);
-            tagBlock(bi, only);
+            tagBlock(bi, only, off, rest.length);
             return;
           }
           newPage(); continue;
         }
-        cur.appendChild(tagBlock(bi, para(rest.slice(0, fit))));
+        cur.appendChild(tagBlock(bi, para(rest.slice(0, fit)), off, fit));
         rest = rest.slice(fit);
+        off += fit;
         newPage();
       }
     }
@@ -379,9 +407,13 @@
         cur.removeChild(el);
         newPage();
         blockPage[i] = curIndex;
+        // 该块此时只有这一个分段，换页后要同步页号，否则引文定位会落在旧页。
+        if (segPages[i] && segPages[i].length) segPages[i][segPages[i].length - 1] = curIndex;
+        if (segRanges[i] && segRanges[i].length) segRanges[i][segRanges[i].length - 1].page = curIndex;
         cur.appendChild(el);
       }
     });
+    blockRanges = segRanges;
 
     // 章节起始页（未定章节为 null，不参与页码归属）
     window.__readerInfo = { blocks: blocks.length, chapters: chapters.map(c => c.title), chapterFirstBlock: chapterFirstBlock.slice(), blockPage: blockPage.slice(), chapterAnomalies: chapterAnomalies.slice() };
@@ -457,7 +489,7 @@
     updateToc();
     if (!keep) scheduleSave();
     if (sourceBi != null) {
-      const sp = pageOfBlock(sourceBi);
+      const sp = sourcePage != null ? sourcePage : pageOfBlock(sourceBi);
       if (sp != null && vis.indexOf(sp) < 0) clearSource();
     }
   }
@@ -471,9 +503,20 @@
   function clearSource() {
     if (sourceBanner) { sourceBanner.remove(); sourceBanner = null; }
     if (sourceBi != null && blockEls[sourceBi]) {
-      blockEls[sourceBi].forEach((el) => el.classList.remove('q-source-hit'));
+      blockEls[sourceBi].forEach((el) => {
+        el.classList.remove('q-source-hit');
+        // 引文标记要还原成纯文本，否则反复进出会把段落切碎
+        const marks = el.querySelectorAll ? el.querySelectorAll('mark.q-quote-hit') : [];
+        Array.prototype.forEach.call(marks, (m) => {
+          const p = m.parentNode;
+          if (!p) return;
+          p.replaceChild(document.createTextNode(m.textContent || ''), m);
+          if (p.normalize) p.normalize();
+        });
+      });
     }
     sourceBi = null;
+    sourcePage = null;
   }
 
   
@@ -508,13 +551,124 @@
     const firstHit = document.querySelector(".q-term-hit");
     if (firstHit && typeof firstHit.scrollIntoView === "function") firstHit.scrollIntoView({ block: "center" });
   }
-function highlightSource(bi) {
+  /* ---------------- 引文定位：?quote= / ?alt= 决定落点页 ---------------- */
+  // 标点与空白不参与比对：OCR 行内换行、题库转录的标点差异都会让逐字比对落空
+  const SKIP_CHARS = '，。、；：！？（）()「」『』“”‘’"\'.,;:!?-—…·、＿_*《》〈〉【】[]';
+  function isSkipChar(ch) {
+    if (!ch) return true;
+    if (/\s/.test(ch)) return true;
+    return SKIP_CHARS.indexOf(ch) >= 0;
+  }
+  // 把引文在锚点块的原文里定位成字符区间：逐字 → 去空白标点 → 最长前缀（题库引文上限 500 字，常被截断）
+  function findSpan(bi, needle) {
+    const b = blocks[bi];
+    const raw = b && b.type === 'paragraph' ? (b.text || '') : '';
+    const q = String(needle || '');
+    if (!raw || !q) return null;
+    const at = raw.indexOf(q);
+    if (at >= 0) return { s: at, e: at + q.length, by: 'exact' };
+    const chars = [];
+    const map = [];
+    for (let i = 0; i < raw.length; i++) {
+      if (isSkipChar(raw[i])) continue;
+      chars.push(raw[i]);
+      map.push(i);
+    }
+    let nq = '';
+    for (let i = 0; i < q.length; i++) {
+      if (isSkipChar(q[i])) continue;
+      nq += q[i];
+    }
+    if (nq.length < 6) return null;
+    const hay = chars.join('');
+    let hit = hay.indexOf(nq);
+    if (hit >= 0) return { s: map[hit], e: map[hit + nq.length - 1] + 1, by: 'norm' };
+    for (let L = Math.min(nq.length, 200); L >= 12; L -= 4) {
+      hit = hay.indexOf(nq.slice(0, L));
+      if (hit >= 0) return { s: map[hit], e: map[hit + L - 1] + 1, by: 'prefix' };
+    }
+    return null;
+  }
+  // 字符偏移 → 页：段落跨页时，落点取引文起始字所在的那一页
+  function pageOfOffset(bi, off) {
+    const ranges = blockRanges[bi];
+    if (!ranges || !ranges.length) return pageOfBlock(bi);
+    for (let i = 0; i < ranges.length; i++) {
+      const r = ranges[i];
+      if (off >= r.s && off < r.e) return r.page;
+    }
+    for (let i = ranges.length - 1; i >= 0; i--) {
+      if (off >= ranges[i].s) return ranges[i].page;
+    }
+    return ranges[0].page;
+  }
+  // 定位出处：先引文，再正确选项/答案文本兜底。只决定落点页与高亮范围，不碰题库数据。
+  function resolveSource(bi, quote, alt) {
+    const bp = pageOfBlock(bi);
+    const res = {
+      block: bi, page: bp, blockPage: bp, pageKind: 'block',
+      span: null, matchedBy: null, qlen: 0, pageCount: blockRanges[bi] ? blockRanges[bi].length : 0
+    };
+    const tries = [['quote', quote], ['alt', alt]];
+    for (let i = 0; i < tries.length; i++) {
+      const val = tries[i][1];
+      if (!val) continue;
+      const span = findSpan(bi, val);
+      if (!span) continue;
+      res.span = span;
+      res.matchedBy = tries[i][0];
+      res.qlen = span.e - span.s;
+      const p = pageOfOffset(bi, span.s);
+      if (p != null) {
+        res.page = p;
+        if (bp != null && p !== bp) res.pageKind = tries[i][0];
+      }
+      break;
+    }
+    return res;
+  }
+  // 把引文本身标成 <mark>；段落被跨页拆成多段时，逐段标该段覆盖的那一截
+  function markQuote(bi, span) {
+    if (!span) return null;
+    const els = blockEls[bi] || [];
+    const ranges = blockRanges[bi] || [];
+    let firstMark = null;
+    for (let i = 0; i < els.length; i++) {
+      const r = ranges[i];
+      if (!r) continue;
+      const a = Math.max(span.s, r.s);
+      const b = Math.min(span.e, r.e);
+      if (a >= b) continue;
+      const el = els[i];
+      const tn = el.firstChild;
+      if (!tn || tn.nodeType !== 3) continue;
+      const text = tn.nodeValue || '';
+      const ls = a - r.s;
+      const le = b - r.s;
+      if (ls < 0 || le > text.length) continue;
+      const frag = document.createDocumentFragment();
+      if (ls > 0) frag.appendChild(document.createTextNode(text.slice(0, ls)));
+      const mk = document.createElement('mark');
+      mk.className = 'q-quote-hit';
+      mk.textContent = text.slice(ls, le);
+      frag.appendChild(mk);
+      if (le < text.length) frag.appendChild(document.createTextNode(text.slice(le)));
+      el.replaceChild(frag, tn);
+      if (!firstMark) firstMark = mk;
+    }
+    return firstMark;
+  }
+
+function highlightSource(bi, loc) {
     clearSource();
     const els = blockEls[bi];
     if (!els || !els.length) return;
     sourceBi = bi;
     els.forEach((el) => el.classList.add('q-source-hit'));
-    const first = els[0];
+    sourcePage = loc && loc.page != null ? loc.page : pageOfBlock(bi);
+    // 引文命中就把依据句本身标出来，读者不用自己再找
+    const hit = loc && loc.span ? markQuote(bi, loc.span) : null;
+    const first = hit || els[0];
     if (first && reflowMode() && typeof first.scrollIntoView === 'function') {
       try { first.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
       catch (e) { first.scrollIntoView(); }
@@ -527,7 +681,11 @@ function highlightSource(bi) {
     if (st) bar.classList.add(st[0]);
     const txt = document.createElement('span');
     const qpParam = parseInt(params.get('page'), 10);
-    txt.textContent = '本题出处 · 第 ' + ((Number.isFinite(qpParam) && qpParam > 0) ? qpParam : ((pageOfBlock(bi) || 0) + 1)) + ' 页' + (st ? st[1] : '');
+    const rp = sourcePage;
+    const labels = [];
+    if (Number.isFinite(qpParam) && qpParam > 0) labels.push('原书 p.' + qpParam);
+    if (rp != null) labels.push('阅读页 ' + (rp + 1));
+    txt.textContent = '本题出处 · ' + (labels.length ? labels.join(' · ') : '未定位') + (st ? st[1] : '');
     const x = document.createElement('button');
     x.type = 'button';
     x.className = 'q-source-close';
@@ -535,6 +693,13 @@ function highlightSource(bi) {
     x.textContent = '×';
     x.addEventListener('click', clearSource);
     bar.appendChild(txt);
+    // 该段本身跨页、引文落在后一页：说明为什么没有停在段首
+    if (loc && loc.pageKind !== 'block' && loc.blockPage != null && loc.page != null && loc.page !== loc.blockPage) {
+      const sub = document.createElement('span');
+      sub.className = 'q-source-sub';
+      sub.textContent = '该段跨页，已定位到引文所在页';
+      bar.appendChild(sub);
+    }
     if (check === 'red') {
       const hint = document.createElement('span');
       hint.className = 'q-source-hint';

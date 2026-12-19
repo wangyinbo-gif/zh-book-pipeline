@@ -49,8 +49,8 @@
   var onlySuspect = false;
   var SRC_KEY = 'zhuxue-src-check:';
 
-  var TYPE_NAME = { choice: '选择题', blank: '填空题', term: '名词解释', short: '简答题' };
-  var TYPE_ORDER = ['choice', 'blank', 'term', 'short'];
+  var TYPE_NAME = { choice: '选择题', multi: '多选题', judge: '判断题', blank: '填空题', term: '名词解释', short: '简答题' };
+  var TYPE_ORDER = ['choice', 'multi', 'judge', 'blank', 'term', 'short'];
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -145,9 +145,12 @@
       if (e.key === 'ArrowLeft') { e.preventDefault(); go(idx - 1); }
       if (e.key === 'ArrowRight') { e.preventDefault(); go(idx + 1); }
       if (e.key === 'Enter') { e.preventDefault(); if (submitted) go(idx + 1); else submitCurrent(); }
-      if (!submitted && /^[1-4]$/.test(e.key)) {
+      if (!submitted && /^[1-6]$/.test(e.key)) {
         var q = view[idx];
-        if (q && q.type === 'choice') selectOption('ABCD'[Number(e.key) - 1]);
+        if (q && q.type === 'choice' && Number(e.key) <= (q.options || []).length) selectOption('ABCDEF'[Number(e.key) - 1]);
+        else if (q && q.type === 'multi' && Number(e.key) <= (q.options || []).length) toggleMulti('ABCDEF'[Number(e.key) - 1]);
+        else if (q && q.type === 'judge' && e.key === '1') selectJudge('√');
+        else if (q && q.type === 'judge' && e.key === '2') selectJudge('×');
       }
     });
   }
@@ -209,6 +212,8 @@
 
     var prev = answerMap[q.id];
     if (q.type === 'choice') renderChoice(q, prev);
+    else if (q.type === 'multi') renderMulti(q, prev);
+    else if (q.type === 'judge') renderJudge(q, prev);
     else if (q.type === 'blank') renderBlank(q, prev);
     else renderOpen(q, prev);
     if (prev) showFeedback(q, !!prev.correct, prev.chosen);
@@ -220,11 +225,11 @@
     var box = document.createElement('div');
     box.className = 'q-options';
     (q.options || []).forEach(function (opt, i) {
-      var letter = 'ABCD'[i];
+      var letter = 'ABCDEF'[i];
       var b = document.createElement('button');
       b.className = 'q-option';
       b.dataset.key = letter;
-      b.innerHTML = '<span class="opt-key">' + letter + '</span><span class="opt-text">' + esc(String(opt).replace(/^[A-Da-d][.、．]\s*/, '')) + '</span>';
+      b.innerHTML = '<span class="opt-key">' + letter + '</span><span class="opt-text">' + esc(String(opt).replace(/^[A-Fa-f][.、．]\s*/, '')) + '</span>';
       b.addEventListener('click', function () { if (!submitted) selectOption(letter); });
       box.appendChild(b);
     });
@@ -240,6 +245,78 @@
     markChoice(letter, null);
   }
   function markChoice(chosen, answer) {
+    Array.prototype.forEach.call(els.qBody.querySelectorAll('.q-option'), function (b) {
+      b.classList.toggle('is-selected', b.dataset.key === chosen);
+      b.classList.remove('is-right', 'is-wrong');
+      if (answer) {
+        if (b.dataset.key === answer) b.classList.add('is-right');
+        else if (b.dataset.key === chosen) b.classList.add('is-wrong');
+      }
+    });
+  }
+
+  /* ---- 多选题 ---- */
+  function renderMulti(q, prev) {
+    var box = document.createElement('div');
+    box.className = 'q-options';
+    var opts = q.options || [];
+    (opts).forEach(function (opt, i) {
+      var letter = 'ABCDEF'[i];
+      var b = document.createElement('button');
+      b.className = 'q-option';
+      b.dataset.key = letter;
+      b.innerHTML = '<span class="opt-key">' + letter + '</span><span class="opt-text">' + esc(String(opt).replace(/^[A-Fa-f][.、．]\s*/, '')) + '</span>';
+      b.addEventListener('click', function () { if (!submitted) toggleMulti(letter); });
+      box.appendChild(b);
+    });
+    els.qBody.appendChild(box);
+    if (prev) {
+      selected = String(prev.chosen || '');
+      markMulti(selected, q.answer);
+    }
+  }
+  function toggleMulti(letter) {
+    var set = selected ? selected.split('') : [];
+    var i = set.indexOf(letter);
+    if (i >= 0) set.splice(i, 1); else { set.push(letter); set.sort(); }
+    selected = set.join('');
+    markMulti(selected, null);
+  }
+  function markMulti(chosen, answer) {
+    var set = String(chosen || '').split('');
+    Array.prototype.forEach.call(els.qBody.querySelectorAll('.q-option'), function (b) {
+      b.classList.toggle('is-selected', set.indexOf(b.dataset.key) >= 0);
+      b.classList.remove('is-right', 'is-wrong');
+      if (answer) {
+        if (String(answer).indexOf(b.dataset.key) >= 0) b.classList.add('is-right');
+        else if (set.indexOf(b.dataset.key) >= 0) b.classList.add('is-wrong');
+      }
+    });
+  }
+
+  /* ---- 判断题 ---- */
+  function renderJudge(q, prev) {
+    var box = document.createElement('div');
+    box.className = 'q-options';
+    [['√', '正确'], ['×', '错误']].forEach(function (p) {
+      var b = document.createElement('button');
+      b.className = 'q-option';
+      b.dataset.key = p[0];
+      b.innerHTML = '<span class="opt-key">' + p[0] + '</span><span class="opt-text">' + p[1] + '</span>';
+      b.addEventListener('click', function () { if (!submitted) selectJudge(p[0]); });
+      box.appendChild(b);
+    });
+    els.qBody.appendChild(box);
+    if (prev) {
+      selected = String(prev.chosen || '');
+      markJudge(selected, q.answer);
+    }
+  }
+  function selectJudge(v) {
+    selected = v;
+    markJudge(v, null);
+  }
+  function markJudge(chosen, answer) {
     Array.prototype.forEach.call(els.qBody.querySelectorAll('.q-option'), function (b) {
       b.classList.toggle('is-selected', b.dataset.key === chosen);
       b.classList.remove('is-right', 'is-wrong');
@@ -296,13 +373,15 @@
       b.addEventListener('click', function () { open ? revealAndGrade(q) : submitCurrent(); });
       els.qActions.appendChild(b);
     } else {
-      var w = document.createElement('a');
-      w.className = 'btn';
-      w.href = sourceUrl(q);
-      w.target = '_blank';
-      w.rel = 'noopener';
-      w.textContent = '看原文';
-      els.qActions.appendChild(w);
+      if (!sourceNeedsReview(q)) {
+        var w = document.createElement('a');
+        w.className = 'btn';
+        w.href = sourceUrl(q);
+        w.target = '_blank';
+        w.rel = 'noopener';
+        w.textContent = '看原文';
+        els.qActions.appendChild(w);
+      }
       var n = document.createElement('button');
       n.className = 'btn primary';
       n.textContent = idx + 1 < view.length ? '下一题 →' : '已是最后一题';
@@ -310,6 +389,10 @@
       n.addEventListener('click', function () { go(idx + 1); });
       els.qActions.appendChild(n);
     }
+  }
+
+  function sourceNeedsReview(q) {
+    return q.source && q.source.verdict === 'x';
   }
 
   function sourceUrl(q) {
@@ -323,12 +406,39 @@
 
   function readerHref(q) {
     if (typeof window.__READER_HREF__ === 'function') {
-      var h = window.__READER_HREF__(bookId, q.page || 1, q.block);
+      var h = window.__READER_HREF__(bookId, q.page || 1, q.block, quoteOf(q), altOf(q));
       if (h) return h;
     }
     var u = 'reader.html?book=' + encodeURIComponent(bookId) + '&page=' + (q.page || 1);
     if (q.block != null) u += '&block=' + q.block;
+    var qt = quoteOf(q);
+    if (qt) u += '&quote=' + encodeURIComponent(qt);
+    var al = altOf(q);
+    if (al) u += '&alt=' + encodeURIComponent(al);
     return u;
+  }
+
+  // 逐字引文：复核时写进 source.quote，阅读器拿它决定落点页与高亮范围
+  function quoteOf(q) {
+    var s = q && q.source;
+    var t = s && s.quote ? String(s.quote) : '';
+    return t.length > 300 ? t.slice(0, 300) : t;
+  }
+
+  // 没有引文时的兜底：选择题用正确选项原文、填空题用答案词，判断题与主观题不兜
+  function altOf(q) {
+    if (!q) return '';
+    var t = '';
+    if (q.type === 'choice') {
+      var i = 'ABCDEF'.indexOf(String(q.answer || ''));
+      t = String((q.options || [])[i] || '').replace(/^[A-Fa-f][.、．]\s*/, '');
+    } else if (q.type === 'blank') {
+      var a = Array.isArray(q.answer) ? q.answer[0] : q.answer;
+      t = String(a == null ? '' : a);
+    }
+    t = t.trim();
+    if (t.length < 8) return '';
+    return t.length > 160 ? t.slice(0, 160) : t;
   }
 
   /* ---------------- 出处核验：题干 ↔ 原文段（与离线脚本 _b_expected.py 同一套规则） ---------------- */
@@ -358,6 +468,7 @@
     return s;
   }
   function judgeSource(q, blocks, heads) {
+    if (sourceNeedsReview(q)) return { v: 'r', r: 0 };
     var stem = srcNorm(q.stem || '');
     var b = q.block;
     if (!stem || typeof b !== 'number' || b < 0 || b >= blocks.length) return { v: 'r', r: 0 };
@@ -379,7 +490,7 @@
     var key = SRC_KEY + bookId;
     try {
       var cached = JSON.parse(sessionStorage.getItem(key) || 'null');
-      if (cached && cached.n === questions.length && cached.map) {
+      if (cached && cached.v === 2 && cached.n === questions.length && cached.map) {
         checkMap = cached.map;
         checkState = 'done';
         applyChecks();
@@ -402,7 +513,7 @@
       checkMap = map;
       checkState = 'done';
       try {
-        sessionStorage.setItem(key, JSON.stringify({ n: questions.length, v: 1, map: map }));
+        sessionStorage.setItem(key, JSON.stringify({ n: questions.length, v: 2, map: map }));
       } catch (e) {}
       applyChecks();
     }).catch(function () {
@@ -461,6 +572,13 @@
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'q-source-btn';
+    if (sourceNeedsReview(q)) {
+      btn.textContent = '教材出处待核';
+      btn.disabled = true;
+      btn.title = '这道外部题源题尚未核定教材出处';
+      els.qDiff.insertAdjacentElement('afterend', btn);
+      return;
+    }
     var hasPage = q.page != null && q.page !== '';
     var hasBlock = q.block != null && q.block !== '';
     if (!hasPage && !hasBlock) {
@@ -501,6 +619,14 @@
       if (!selected) { toast('先选一个选项'); return; }
       var ok = selected === q.answer;
       finish(q, ok, selected);
+    } else if (q.type === 'multi') {
+      if (!selected) { toast('至少选一个选项'); return; }
+      var want = String(q.answer || '').split('').sort().join('');
+      var got = selected.split('').sort().join('');
+      finish(q, got === want, selected);
+    } else if (q.type === 'judge') {
+      if (!selected) { toast('先选「正确」或「错误」'); return; }
+      finish(q, selected === q.answer, selected);
     } else if (q.type === 'blank') {
       var answers = Array.isArray(q.answer) ? q.answer : [q.answer];
       var chosen = blankInputs.map(function (i) { return i.value; });
@@ -538,6 +664,8 @@
       body: JSON.stringify({ bookId: bookId, questionId: q.id, type: q.type, correct: !!ok, chosen: chosen })
     }).catch(function () {});
     if (q.type === 'choice' && ok !== undefined) markChoice(String(chosen || ''), q.answer);
+    else if (q.type === 'multi' && ok !== undefined) markMulti(String(chosen || ''), q.answer);
+    else if (q.type === 'judge' && ok !== undefined) markJudge(String(chosen || ''), q.answer);
     showFeedback(q, !!ok, chosen);
     renderActions(q, answerMap[q.id]);
     renderWrong();
@@ -546,10 +674,18 @@
 
   function answerText(q) {
     if (q.type === 'choice') {
-      var i = 'ABCD'.indexOf(String(q.answer || ''));
+      var i = 'ABCDEF'.indexOf(String(q.answer || ''));
       var opt = (q.options || [])[i] || '';
-      return String(q.answer) + '. ' + String(opt).replace(/^[A-Da-d][.、．]\s*/, '');
+      return String(q.answer) + '. ' + String(opt).replace(/^[A-Fa-f][.、．]\s*/, '');
     }
+    if (q.type === 'multi') {
+      return String(q.answer || '').split('').map(function (c) {
+        var j = 'ABCDEF'.indexOf(c);
+        var opt = (q.options || [])[j] || '';
+        return c + '. ' + String(opt).replace(/^[A-Fa-f][.、．]\s*/, '');
+      }).join('　');
+    }
+    if (q.type === 'judge') return q.answer === '√' ? '√（正确）' : '×（错误）';
     if (q.type === 'blank') return (Array.isArray(q.answer) ? q.answer : [q.answer]).map(function (a, i) { return '第' + (i + 1) + '空：' + a; }).join('　');
     return q.answer || '';
   }
@@ -559,6 +695,10 @@
     var chosenLine = '';
     if (q.type === 'choice' && chosen) {
       chosenLine = '<div class="fb-chosen">你的选择：' + esc(chosen) + '</div>';
+    } else if (q.type === 'multi' && chosen) {
+      chosenLine = '<div class="fb-chosen">你的选择：' + esc(String(chosen).split('').join('、')) + '</div>';
+    } else if (q.type === 'judge' && chosen) {
+      chosenLine = '<div class="fb-chosen">你的判断：' + (chosen === '√' ? '正确' : '错误') + '</div>';
     }
     els.qFeedback.classList.remove('hidden');
     els.qFeedback.innerHTML = '<div class="fb-line ' + (ok ? 'ok' : 'bad') + '">' + head + '</div>' +

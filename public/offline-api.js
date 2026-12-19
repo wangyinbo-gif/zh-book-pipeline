@@ -76,12 +76,15 @@
     var r = routeOf(id);
     return 'books/' + (r && r.hash ? r.hash : 'unknown') + '/';
   };
-  window.__READER_HREF__ = function (id, page, block) {
+  window.__READER_HREF__ = function (id, page, block, quote, alt) {
     var r = routeOf(id);
     var base = (r && r.reader) ? r.reader : 'reader.html';
     var q = ['book=' + encodeURIComponent(id)];
     if (page != null) q.push('page=' + encodeURIComponent(page));
     if (block != null) q.push('block=' + encodeURIComponent(block));
+    // 引文/答案文本用于把落点收到引文所在页（段落跨页时尤其需要）
+    if (quote) q.push('quote=' + encodeURIComponent(quote));
+    if (alt) q.push('alt=' + encodeURIComponent(alt));
     return base + '?' + q.join('&');
   };
   window.__PRACTICE_HREF__ = function (id) {
@@ -122,7 +125,8 @@
       // 刷题页的出处核验要正文块：practice.html 里内嵌了本题库所属书的 blocks
       var sb = SRC_BOOKS[decodeURIComponent(m[1])];
       if (sb && sb.blocks) {
-        return reply({ data: { id: sb.bookId, title: sb.title, blocks: sb.blocks } });
+        // reply() 本身会包一层 { ok, data }；这里必须传裸对象，避免前端读到 data.data.blocks。
+        return reply({ id: sb.bookId, title: sb.title, blocks: sb.blocks });
       }
       return fail('书不存在');
     }

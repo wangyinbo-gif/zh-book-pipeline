@@ -30,7 +30,7 @@
 
 每个阶段在书目录写 .pipeline.json 记录进度；改参数（--scale）会重跑 convert 之后的阶段。
 """
-from paths import ROOT, BOOKS, DOCS, WORKLOG  # 目录归档后新增
+from paths import BOOKS, DOCS, INBOX, NEEDS_MANUAL, PIPELINE_CONFIG, ROOT, TOOLS, WORKLOG
 import argparse
 import concurrent.futures
 import difflib
@@ -49,9 +49,6 @@ try:
 except Exception:
     pass
 
-ROOT = ROOT
-TOOLS = os.path.join(ROOT, "tools")
-BOOKS = BOOKS
 PY = sys.executable
 MARKER = ".pipeline.json"
 
@@ -1408,9 +1405,16 @@ def record_problem(out_dir, pdf, book_name, reason, detail=""):
         f.write("| %s | %s | %s | %s |\n" % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), book_name, reason, detail[:120]))
 
 
+def quarantine_root(out_dir):
+    out_dir = os.path.abspath(out_dir)
+    if os.path.normcase(out_dir) == os.path.normcase(os.path.abspath(BOOKS)):
+        return NEEDS_MANUAL
+    return os.path.join(os.path.dirname(out_dir), "需人工处理")
+
+
 def quarantine_book(book_dir, out_dir):
     """质检不通过的书稿移出书库，放到「需人工处理/未达标书稿」，读者端就看不到了。"""
-    hold = os.path.join(os.path.dirname(os.path.abspath(out_dir)), "需人工处理", "未达标书稿")
+    hold = os.path.join(quarantine_root(out_dir), "未达标书稿")
     os.makedirs(hold, exist_ok=True)
     dest = os.path.join(hold, os.path.basename(book_dir))
     try:
@@ -1491,8 +1495,7 @@ def probe_quality(pdf, sample=6):
 
 
 def quarantine_pdf(pdf, out_dir):
-    import shutil
-    hold = os.path.join(os.path.dirname(os.path.abspath(out_dir)), "需人工处理")
+    hold = quarantine_root(out_dir)
     os.makedirs(hold, exist_ok=True)
     try:
         shutil.move(pdf, os.path.join(hold, os.path.basename(pdf)))
@@ -2572,16 +2575,16 @@ def cmd_one(args):
 def cmd_batch(args):
     """batch 护栏入口：默认只预演（G2，零写入），--apply 才真跑；真跑前先抢单实例锁（G1），
     全程带 run-id 与结束/中止记录（G4），已在库的书稿未获授权一律零写入（G3）。"""
-    cfg = read_json(os.path.join(ROOT, "pipeline.json"), {}) or {}
-    folder = args.folder or cfg.get("inbox") or ""
-    if not folder:
-        print("没有指定文件夹，pipeline.json 里也没有 inbox")
-        return 2
+    cfg = read_json(PIPELINE_CONFIG, {}) or {}
+    folder = args.folder or cfg.get("inbox") or INBOX
+    if folder == os.path.basename(INBOX):
+        folder = INBOX
     if not os.path.isabs(folder):
         folder = os.path.join(ROOT, folder)
     args.folder = folder
-    if not args.out:
-        args.out = cfg.get("out") or BOOKS
+    args.out = args.out or cfg.get("out") or BOOKS
+    if args.out == os.path.basename(BOOKS):
+        args.out = BOOKS
     if not os.path.isabs(args.out):
         args.out = os.path.join(ROOT, args.out)
     if not os.path.isdir(folder):
@@ -2654,7 +2657,7 @@ def cmd_batch(args):
         else:
             print("\n（本次未写预演报告；要落盘加 --report <_工作记录 下的路径>）")
         print("预演模式零写入：没建目录、没写 预检.json/.pipeline.json/转换报告.md/质检.json、没跑任何阶段。")
-        print('确认可跑后真跑：python tools/pipeline.py batch "%s" --apply' % folder)
+        print('确认可跑后真跑：python "%s" batch "%s" --apply' % (os.path.join(TOOLS, "pipeline.py"), folder))
         return 0
 
     # G1：执行模式必须先拿到锁
@@ -2867,7 +2870,7 @@ def main():
 
     batch = sub.add_parser("batch", help="转换整个文件夹（默认只预演，--apply 才真跑）")
     batch.add_argument("folder", nargs="?", default=None)
-    batch.add_argument("--out", default=BOOKS)
+    batch.add_argument("--out", help="输出目录，默认 pipeline.json 的 out 或主库 books")
     batch.add_argument("--scale", type=float, default=3.0)
     batch.add_argument("--workers", type=int, default=1)
     batch.add_argument("--force", action="store_true",

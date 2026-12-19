@@ -55,7 +55,7 @@ CHECK_FIELDS = ("books", "pages", "characters", "chapters", "figures",
                 "gate_pass", "gate_total", "rule_version")
 
 # §三-2：单一权威现状页（check_stats 只管校验，生成由 project_stats.py --status auto 负责）
-# 目录归档后（2026-12-03）：文档统一在 05_工作记录与文档\交接文档\，代码在 06_程序与配置\
+# 目录归档后（2026-12-02）：文档统一在 05_工作记录与文档\交接文档\，代码在 06_程序与配置\
 # 相对 root 的路径常量用「根目录相对」形式表达，方便 --root 覆盖。
 DOC_GROUP = "05_工作记录与文档"
 CODE_GROUP = "06_程序与配置"
@@ -292,7 +292,7 @@ def _checked_before_write(book_path, qc, grace=QC_GRACE_SECONDS):
 def qc_staleness(book_path, qc, qc_path, grace=QC_GRACE_SECONDS):
     """返回 (stale?, 说明, btime)。
 
-    2026-12-03 口径收窄：mtime 不再单独构成「陈旧」。
+    2026-12-02 口径收窄：mtime 不再单独构成「陈旧」。
     原因：2026-12-02 全库 book.json 的 mtime 被批量翻新（55 本集中在 21:02:31–37 的
     6 秒内），时间戳从此不对应内容改动；用它判陈旧会全库误报。此后的硬判据是
     ``质检.json`` 里的 ``bookFingerprint``（内容指纹）——指纹不一致才算书稿真变过，
@@ -724,7 +724,7 @@ def run_checks(root, opts):
     only = opts.only or set(DEFAULT_KINDS)
 
     if "readme" in only:
-        # 2026-12-03 目录归档后 README 在 06_程序与配置\，不再是 <root>/README.md。
+        # 2026-12-02 目录归档后 README 在 06_程序与配置\，不再是 <root>/README.md。
         # 但 --root 指向临时/公仓（扁平布局）时仍是 <root>/README.md，两处都试。
         if opts.readme and opts.readme != "auto":
             rpath = opts.readme

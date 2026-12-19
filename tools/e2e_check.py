@@ -26,7 +26,7 @@
                             [--verify-models] [--regen]
 退出码即上表；stdout 每阶段以 [STAGE n/5] 开头，便于 CI 日志切片。
 """
-from paths import ROOT, WORKLOG  # 目录归档后统一
+from paths import ROOT, TESTS, TOOLS, WORKLOG
 import argparse
 import difflib
 import glob
@@ -38,9 +38,6 @@ import subprocess
 import sys
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
-TOOLS = HERE
 EXIT_RENDER, EXIT_OCR, EXIT_STRUCT, EXIT_GATE, EXIT_SCHEMA = 20, 21, 22, 23, 24
 CJK = re.compile(r"[\u4e00-\u9fff]")
 
@@ -361,9 +358,9 @@ def main(argv=None):
     _utf8()
     ap = argparse.ArgumentParser(description="真实 PDF 端到端 CI 检查（退出码 20/21/22/23/24）")
     default_fixtures = os.environ.get("ZB_E2E_FIXTURES") or next(
-        (c for c in [os.path.join(ROOT, "tests", "e2e"),
+        (c for c in [os.path.join(TESTS, "e2e"),
                      os.path.join(WORKLOG, "工程V1.2_20261126", "e2e_assets")]
-         if os.path.isdir(c)), os.path.join(ROOT, "tests", "e2e"))
+         if os.path.isdir(c)), os.path.join(TESTS, "e2e"))
     ap.add_argument("--fixtures-dir", default=default_fixtures)
     ap.add_argument("--out", default=os.environ.get(
         "ZB_E2E_OUT", os.path.join(WORKLOG, "工程V1.2_20261126", "e2e_out")))

@@ -15,7 +15,7 @@
     books/<书名>/assets/*.webp  裁出来的插图
     books/<书名>/report.json    质量报告
 """
-from paths import BOOKS, INBOX, ROOT  # 目录归档后统一
+from paths import BOOKS, INBOX, ROOT, TOOLS
 import os
 import re
 import sys
@@ -32,8 +32,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-ROOT = ROOT
-PDF2BOOK = os.path.join(ROOT, "tools", "pdf2book.py")
+PDF2BOOK = os.path.join(TOOLS, "pdf2book.py")
 
 
 def safe_name(name: str) -> str:
@@ -76,7 +75,7 @@ def convert_one(pdf_path, out_root, args):
 
     # 后处理：修书名、去目录页、重建章节
     try:
-        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        sys.path.insert(0, TOOLS)
         from bookfix import fix_book
         import json as _json
         _bj = os.path.join(book_dir, "book.json")

@@ -45,9 +45,9 @@ gh run list --commit "$(git rev-parse vX.Y.Z^{commit})" --limit 20
 覆盖（`tools/release_verify.py` 一次跑完）：
 
 1. `tools/*.py` 全量语法检查（与 CI 的 compile 步同款）
-2. `python -m unittest discover -s tools -p "test_*.py"`（201 项）
+2. `python -m unittest discover -s tools -p "test_*.py"`（240 项，skip 1）
 3. `node tools/test_server_security.js`（R1–R24，171 断言）
-4. `node tools/test_chapter_anchors.js`（章锚 40 断言，含服务端与阅读器同用例）
+4. `node tools/test_chapter_anchors.js`（章锚 42 断言，含服务端与阅读器同用例）
 5. `python tools/export_offline.py --demo` → `verify_offline.py --dir`（干净环境样书 5 项检查）
 6. 产物树指纹（用于确认「发布的那份包」与「验过的那份包」同一个）
 

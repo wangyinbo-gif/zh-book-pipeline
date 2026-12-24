@@ -92,6 +92,8 @@
 .wp-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; }
 .wp-head h3 { margin: 0; font-size: 14px; font-family: "Songti SC", serif; }
 .wp-tip { margin: 0 16px 10px; font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+.wp-actions { display: flex; gap: 8px; padding: 0 16px 10px; }
+.wp-actions .btn { flex: 1; padding: 6px 10px; font-size: 12px; text-align: center; }
 #wrongList { flex: 1; overflow: auto; padding: 0 10px 16px; }
 .wp-empty { padding: 30px 10px; text-align: center; color: var(--muted); font-size: 12px; }
 .wp-item {
@@ -184,3 +186,133 @@
 .q-src-chip.bad { border-color: rgba(192, 57, 43, 0.35); color: #a93226; background: rgba(192, 57, 43, 0.06); cursor: pointer; font: inherit; }
 .q-src-chip.bad:hover { background: rgba(192, 57, 43, 0.14); }
 .q-src-chip.bad.is-active { background: #c0392b; border-color: #c0392b; color: #fff; }
+
+/* ---------------- 错题本打印导出（A4 PDF） ---------------- */
+.wrong-print-sheet { display: none; }
+
+@page { size: A4; margin: 16mm 14mm; }
+
+@media print {
+  html.is-printing-wrong,
+  body.is-printing-wrong {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #fff !important;
+    color: #1b1b1b !important;
+  }
+  body.is-printing-wrong .practice-head,
+  body.is-printing-wrong .practice-body,
+  body.is-printing-wrong .toast {
+    display: none !important;
+  }
+  body.is-printing-wrong .wrong-print-sheet {
+    display: block !important;
+    font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    color: #1b1b1b;
+    font-size: 10.5pt;
+    line-height: 1.65;
+  }
+  .wp-print-header {
+    padding-bottom: 10pt;
+    margin-bottom: 14pt;
+    border-bottom: 1.5pt solid #1b1b1b;
+  }
+  .wp-print-title {
+    margin: 0 0 5pt;
+    font-family: "Songti SC", "Noto Serif SC", "SimSun", Georgia, serif;
+    font-size: 17pt;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  .wp-print-meta {
+    font-size: 9.2pt;
+    color: #555;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4pt 14pt;
+  }
+  .wp-print-chapter { margin: 0 0 12pt; }
+  .wp-print-chapter-title {
+    margin: 14pt 0 8pt;
+    padding-left: 8pt;
+    border-left: 3pt solid #b33f2a;
+    font-family: "Songti SC", "Noto Serif SC", "SimSun", Georgia, serif;
+    font-size: 12.5pt;
+    font-weight: 700;
+    line-height: 1.4;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .wp-print-chapter:first-of-type .wp-print-chapter-title { margin-top: 4pt; }
+  .wp-print-q {
+    border: 0.75pt solid #d8d6ce;
+    border-radius: 5pt;
+    padding: 8pt 10pt;
+    margin: 0 0 8pt;
+    background: #fff;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .wp-print-q-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6pt;
+    font-size: 8.8pt;
+    color: #666;
+    margin-bottom: 5pt;
+  }
+  .wp-print-no { font-weight: 700; color: #1b1b1b; }
+  .wp-print-type {
+    background: #f1efe8;
+    color: #1b1b1b;
+    border-radius: 3pt;
+    padding: 1pt 5pt;
+    font-weight: 600;
+  }
+  .wp-print-diff { margin-left: auto; }
+  .wp-print-stem {
+    font-family: "Songti SC", "Noto Serif SC", "SimSun", Georgia, serif;
+    font-size: 11.2pt;
+    line-height: 1.7;
+    margin: 0 0 6pt;
+    white-space: pre-wrap;
+  }
+  .wp-print-opts {
+    list-style: none;
+    margin: 0 0 6pt;
+    padding: 0 0 0 4pt;
+    font-size: 10pt;
+    line-height: 1.6;
+  }
+  .wp-print-opts li {
+    margin: 2pt 0;
+    white-space: pre-wrap;
+  }
+  .wp-print-detail {
+    border-top: 0.6pt dashed #d5d2c8;
+    padding-top: 5pt;
+    margin-top: 5pt;
+    font-size: 9.5pt;
+    line-height: 1.6;
+  }
+  .wp-print-row {
+    margin: 2.5pt 0;
+    white-space: pre-wrap;
+  }
+  .wp-print-chosen { color: #9e3523; }
+  .wp-print-answer { color: #1e6b3a; }
+  .wp-print-explain { color: #2f2f2b; }
+  .wp-print-source { color: #666; font-size: 8.8pt; margin-top: 3pt; }
+  .wp-print-quote {
+    margin: 3pt 0 0;
+    padding: 3pt 8pt;
+    border-left: 2pt solid #c8c4b8;
+    color: #555;
+    font-size: 8.8pt;
+    line-height: 1.55;
+    white-space: pre-wrap;
+  }
+}

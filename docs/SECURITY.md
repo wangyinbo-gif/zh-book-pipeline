@@ -1,6 +1,6 @@
 # Security
 
-Status: **security surface unchanged since v1.1.0 — unified session authentication + gated full-text search** (contract v1; current release **v1.3.0**). Note: the shelf search *UI* was removed in v1.3.0 per user request, but the server-side `/api/search` route and its gate are untouched, so the security matrix below still applies as written. The server remains
+Status: **security surface unchanged since v1.1.0 — unified session authentication + gated full-text search** (contract v1; current release **v1.4.0**). Note: the shelf search *UI* was removed in v1.3.0 per user request, but the server-side `/api/search` route and its gate are untouched, so the security matrix below still applies as written. v1.4.0 adds only a client-side wrong-answer export in `practice.js` (Markdown download + `window.print()`), with no new server route or API. The server remains
 localhost-first. It is **not** designed for direct public-internet exposure; LAN/reverse-proxy
 use must enable authentication and prefer HTTPS or a trusted VPN.
 

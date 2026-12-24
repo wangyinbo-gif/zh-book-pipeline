@@ -88,6 +88,7 @@ BOOKROOT=/path/to/library node server.js
 
 - **竖排古籍**：`vertical_ocr.py` / `vertical_book.py`——投影分列、直立横拼识别、页级去倾斜、卷端定章、页级诊断闸；细节 [docs/VERTICAL-OCR.md](docs/VERTICAL-OCR.md)。
 - **本地阅读器**：零依赖 Node 服务器 + 原生 JS 三页（书架/阅读器/练习），翻页、书签、进度、图注悬浮。
+- **错题本导出（v1.4.0）**：刷题页右侧错题本可把当前书全部错题按章导出 **Markdown（`.md`）** 或 **A4 PDF**（`window.print()`），含作答、参考答案、解析、教材出处与原文依据。纯前端零依赖，HTTP 本地服务 / `file://` 离线包 / 云端静态站通用；`verdict='x'` 的待核出处只输出「教材出处待核」且不泄露旧页码/引文。
 - **全文/图注检索**（v1.1.0）：`GET /api/search?q=…&mode=text|figures&book=&limit=`——无预建索引，服务器惰性语料缓存 + 运行时全扫（55 本 1,493 万字冷跑 <1s、热跑 ~30ms）；多词 AND 分词、命中片段带书/章/页/块坐标，书架发起、阅读器 `?block=&term=` 深链定位并高亮。受统一 gate 保护（不在匿名白名单，R23 断言锁定）。
 - **离线包**：`export_offline.py` 把任意书打成纯静态目录，断网可读。正式导出一律先过发布台账闸口（`--hold-ledger`，默认私库 `_工作记录/…/待核轮次.json`；台账缺失/读不了/格式错/书目对不上/仍有挂账 → 退出 2，现包与备份都不动）；`--demo` 是干净 clone 专用入口，只取 `samples/demo-book`，不读私库任何目录。
 - **题库**：`qbank*.py` 生成/校验/导出（本书房实盘 11 套 11,544 题，含马原 3,149、习概 1,402），练习页直接消费。
@@ -135,10 +136,10 @@ BOOKROOT=/path/to/library node server.js
 
 ## 测试与自动化（CI）
 
-- **smoke.yml**（每次 push）：语法 / 工具回归 unittest（200+ 项，含批处理护栏 G1–G6 与统计校验 C1–C4 回归）/ 示例样书结构 / 样书离线导出与校验 / 服务端安全 R1-R24（171 断言，Node 原生测试）/ 章锚回归（40 断言）。
+- **smoke.yml**（每次 push）：语法 / 工具回归 unittest（248 项，含批处理护栏 G1–G6 与统计校验 C1–C4 回归；其中 8 项错题本导出 E2E 需 playwright 在本地跑，CI 自动跳过）/ 示例样书结构 / 样书离线导出与校验 / 服务端安全 R1-R24（171 断言，Node 原生测试）/ 章锚回归（42 断言）。
 - **e2e.yml**（workflow_dispatch + 相关路径 push + 每周五）：真实扫描 PDF 全链——`tests/e2e/gen_fixtures.py` 现场渲染公版夹具（无二进制入库、零版权），五阶段断言（渲染/OCR/结构/gate/schema），失败退出码 20-24 定位阶段。
 - **依赖可复现**：CI 安装 `pip install --no-deps -r requirements-ci.txt`（从本机 .venv 全闭包精确锁定，opencv 以同版本 headless 顶替防 libGL）；OCR 模型 SHA-256 清单 `tools/models/MODELS.sha256`（含随仓 PP-OCRv5 rec，`--verify-models` 逐个核）；`run_info.py` 为每次转换落盘 commit/依赖/模型/输入哈希。
-- **发版先验后发**：`release_verify.py` 在候选 SHA 上跑「语法 + 201 单测 + 两组 node 回归 + 样书导出校验」并落 JSON 记录（含产物树指纹），顺序与清单见 [docs/RELEASE.md](docs/RELEASE.md)。
+- **发版先验后发**：`release_verify.py` 在候选 SHA 上跑「语法 + 248 单测 + 两组 node 回归 + 样书导出校验」并落 JSON 记录（含产物树指纹），顺序与清单见 [docs/RELEASE.md](docs/RELEASE.md)。
 - **统计守护**：README 数字全部机器生成（锚点块 + STATS-DATA 机读行），`check_stats.py` 不一致即 exit 1；发布快照 `project_stats.py --snapshot <tag>` 拒覆盖。
 
 ## 目录结构
@@ -166,6 +167,7 @@ models/           竖排识别模型（PP-OCRv5 rec mobile，入库分发，SHA 
 
 | tag | 日期 | 摘要 |
 | --- | --- | --- |
+| `v1.4.0` | 2026-12-24 | 错题本导出（Markdown / PDF）：刷题页右侧错题本把当前书全部错题按章导出 `.md` 或 A4 PDF（含作答、参考答案、解析、教材出处与原文依据）；纯前端零依赖，HTTP 本地服务 / `file://` 离线包 / 云端静态站通用；`verdict='x'` 待核出处不泄旧值与 `page=0` 保护；新增 `tools/test_wrong_export.py` 8 项 E2E（本地 playwright，CI 自动跳过）；私仓补齐 `public/chapter-anchors.js` |
 | `v1.3.0` | 2026-12-19 | 阅读器按逐字引文定位页码：`?quote=`/`?alt=` 直达引文所在页并只高亮引文本身（全库 3,512 道带引文题实测，54 道「引文落在段落首页之后」的题不再需要再翻一页）；分页映射改为块首次实际渲染页（修 1,048 块错页）；「看原文」链接带引文、离线出处核验修双包；按 11-26 要求移除书架检索条并补「复习笔记」入口；`tools/` 5 件脱敏同步、README 统计刷新到 11 套 11,544 题 |
 | `v1.2.1` | 2026-12-01 | 私库脱敏入仓：`cloudbase_sync.py`（环境 ID/站点/目录改配置，MD5 vs ETag 精确比对，保护 `__auth/`）、`annotate_notes.py`、`toc_audit.py`、`test_bookfix_toc.py`；敏感串扫描 0 命中，回归 238 项 |
 | `v1.2.0` | 2026-12-01 | 源图闸（每个 `figure.src` 导出前解析，缺图/空 src/越界即 exit 2）+ 整数章节锚点 + 可复验发布链（`release_verify.py` 同 SHA 记录、干净克隆同 SHA 同 digest）；复习笔记按 H2 分页与误标题删除守卫；回归 225 项 |

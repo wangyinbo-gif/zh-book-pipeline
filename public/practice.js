@@ -32,7 +32,10 @@
     srcSummary: document.getElementById('srcSummary'),
     wrongPanel: document.getElementById('wrongPanel'),
     wrongList: document.getElementById('wrongList'),
-    wpClose: document.getElementById('wpClose')
+    wpClose: document.getElementById('wpClose'),
+    exportMdBtn: document.getElementById('exportMdBtn'),
+    exportPdfBtn: document.getElementById('exportPdfBtn'),
+    wrongPrintSheet: document.getElementById('wrongPrintSheet')
   };
 
   var bank = null;
@@ -96,6 +99,7 @@
       buildFilters();
       bindEvents();
       rebuild(true);
+      renderWrong();
       verifySources();
     }).catch(function (e) {
       document.body.innerHTML = '<div class="loading">加载失败：' + esc(e.message) + '</div>';
@@ -135,6 +139,8 @@
     });
     els.wrongBtn.addEventListener('click', function () { els.wrongPanel.classList.toggle('hidden'); renderWrong(); });
     els.wpClose.addEventListener('click', function () { els.wrongPanel.classList.add('hidden'); });
+    if (els.exportMdBtn) els.exportMdBtn.addEventListener('click', exportWrongMarkdown);
+    if (els.exportPdfBtn) els.exportPdfBtn.addEventListener('click', exportWrongPdf);
     els.prevBtn.addEventListener('click', function () { go(idx - 1); });
     els.nextBtn.addEventListener('click', function () { go(idx + 1); });
     document.addEventListener('keydown', function (e) {
@@ -720,7 +726,16 @@
   function renderWrong() {
     var wrong = questions.filter(function (q) { return answerMap[q.id] && !answerMap[q.id].correct; });
     els.wrongCount.textContent = String(wrong.length);
-    if (!wrong.length) {
+    var noWrong = !wrong.length;
+    if (els.exportMdBtn) {
+      els.exportMdBtn.disabled = noWrong;
+      els.exportMdBtn.title = noWrong ? '暂无错题可导出' : '导出当前书全部错题为 Markdown 文件';
+    }
+    if (els.exportPdfBtn) {
+      els.exportPdfBtn.disabled = noWrong;
+      els.exportPdfBtn.title = noWrong ? '暂无错题可导出' : '用打印排版另存当前书全部错题为 PDF';
+    }
+    if (noWrong) {
       els.wrongList.innerHTML = '<div class="wp-empty">还没有错题。做错的题会自动进来。</div>';
       return;
     }
@@ -747,6 +762,344 @@
       });
     });
   }
+
+  /* ---------------- 错题本导出（Markdown / PDF） ---------------- */
+  var activePrintCleanup = null;
+
+  function pad2(n) {
+    return n < 10 ? '0' + n : String(n);
+  }
+
+  function formatDate(d) {
+    var dt = (d instanceof Date && !isNaN(d.getTime())) ? d : new Date();
+    return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate());
+  }
+
+  function bookDisplayTitle(b) {
+    var title = (b && (b.bookTitle || b.bookId)) || bookId || '未命名书目';
+    var author = b && b.author ? String(b.author).trim() : '';
+    return author ? (title + '（' + author + '）') : title;
+  }
+
+  function sanitizeFilename(name) {
+    var s = String(name == null ? '' : name)
+      .trim()
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+      .replace(/^[. ]+|[. ]+$/g, '')
+      .slice(0, 80)
+      .replace(/[. ]+$/g, '');
+    return s || '未命名书目';
+  }
+
+  function buildExportFilename(b, ext, d) {
+    var safeTitle = sanitizeFilename(bookDisplayTitle(b));
+    var base = '《' + safeTitle + '》-错题本-' + formatDate(d);
+    return ext ? (base + '.' + String(ext).replace(/^\./, '')) : base;
+  }
+
+  function collectWrongGroups(qs, chs, ansMap) {
+    var buckets = [];
+    var byId = Object.create(null);
+    (chs || []).forEach(function (c) {
+      if (!c || c.id == null || c.id === '') return;
+      var id = String(c.id);
+      if (Object.prototype.hasOwnProperty.call(byId, id)) return;
+      var bucket = { id: id, title: c.title || id, items: [] };
+      byId[id] = bucket;
+      buckets.push(bucket);
+    });
+    var ungrouped = { id: '', title: '未分章', items: [] };
+    var byType = {};
+    var total = 0;
+    (qs || []).forEach(function (q) {
+      var rec = ansMap && ansMap[q.id];
+      if (!rec || rec.correct) return;
+      total++;
+      byType[q.type] = (byType[q.type] || 0) + 1;
+      var key = q.chapter == null ? '' : String(q.chapter);
+      var target = (key && Object.prototype.hasOwnProperty.call(byId, key)) ? byId[key] : ungrouped;
+      target.items.push({ q: q, rec: rec });
+    });
+    var groups = buckets.filter(function (g) { return g.items.length > 0; });
+    if (ungrouped.items.length) groups.push(ungrouped);
+    return { total: total, byType: byType, groups: groups };
+  }
+
+  function formatTypeSummary(byType) {
+    var parts = [];
+    var seen = Object.create(null);
+    TYPE_ORDER.forEach(function (t) {
+      if (byType && byType[t]) {
+        parts.push((TYPE_NAME[t] || t) + ' ' + byType[t]);
+        seen[t] = 1;
+      }
+    });
+    Object.keys(byType || {}).forEach(function (t) {
+      if (!seen[t] && byType[t]) parts.push((TYPE_NAME[t] || t) + ' ' + byType[t]);
+    });
+    return parts.join(' · ');
+  }
+
+  function formatChosen(q, rec) {
+    var chosen = rec ? rec.chosen : '';
+    if (q.type === 'choice') {
+      var c = String(chosen == null ? '' : chosen).trim();
+      return c || '未填写';
+    }
+    if (q.type === 'multi') {
+      var m = String(chosen == null ? '' : chosen).trim();
+      return m ? m.split('').join('、') : '未填写';
+    }
+    if (q.type === 'judge') {
+      if (chosen === '√') return '√（正确）';
+      if (chosen === '×') return '×（错误）';
+      return '未填写';
+    }
+    if (q.type === 'blank') {
+      var n = blankCount(q);
+      var parts = null;
+      if (Array.isArray(chosen)) {
+        parts = chosen;
+      } else if (chosen != null) {
+        var raw = String(chosen);
+        if (!raw.trim()) return '未填写';
+        if (n > 1) {
+          var sp = raw.split(',');
+          if (sp.length === n) parts = sp;
+        }
+        if (!parts) return raw;
+      }
+      if (!parts || !parts.length) return '未填写';
+      var any = parts.some(function (v) { return String(v == null ? '' : v).trim() !== ''; });
+      if (!any) return '未填写';
+      return parts.map(function (v, i) {
+        var s = String(v == null ? '' : v).trim();
+        return '第' + (i + 1) + '空：' + (s || '（未填）');
+      }).join('　');
+    }
+    var txt = String(chosen == null ? '' : chosen).trim();
+    return txt || '未填写';
+  }
+
+  function formatSource(q) {
+    if (sourceNeedsReview(q)) return { label: '教材出处待核', quote: '' };
+    var pageNum = Number(q.page);
+    var hasPage = q.page != null && q.page !== '' && (!isNaN(pageNum) ? pageNum > 0 : String(q.page).trim() !== '0');
+    var blockNum = Number(q.block);
+    var hasBlock = q.block != null && q.block !== '' && (!isNaN(blockNum) ? (hasPage ? blockNum >= 0 : blockNum > 0) : true);
+    var parts = [];
+    if (hasPage) parts.push('第 ' + q.page + ' 页');
+    if (hasBlock) parts.push('段 ' + q.block);
+    var label = parts.length ? parts.join(' · ') : '未标注';
+    var rawQuote = q.source && q.source.quote ? String(q.source.quote).trim() : '';
+    var quote = rawQuote.length > 260 ? (rawQuote.slice(0, 260) + '…') : rawQuote;
+    return { label: label, quote: quote };
+  }
+
+  function formatOptionsList(q) {
+    if (q.type === 'choice' || q.type === 'multi') {
+      return (q.options || []).map(function (opt, i) {
+        return {
+          prefix: ('ABCDEF'[i] || String(i + 1)) + '.',
+          text: String(opt).replace(/^[A-Fa-f][.、．]\s*/, '')
+        };
+      });
+    }
+    if (q.type === 'judge') {
+      return [{ prefix: '√', text: '正确' }, { prefix: '×', text: '错误' }];
+    }
+    return [];
+  }
+
+  function mdSafeStem(q) {
+    var s = String(q.stem || '');
+    if (q.type === 'blank') {
+      s = s.replace(/_{2,}/g, function (m) {
+        return new Array(m.length + 1).join('＿');
+      });
+    }
+    return s;
+  }
+
+  function mdQuoteItem(label, text) {
+    return String(text == null ? '' : text)
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map(function (line, i) {
+        if (i === 0) return '> - ' + label + '：' + line;
+        return line ? ('>   ' + line) : '>';
+      })
+      .join('\n');
+  }
+
+  function mdIndentLines(text) {
+    return String(text == null ? '' : text)
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map(function (line, i) { return i === 0 ? line : (line ? '  ' + line : ''); })
+      .join('\n');
+  }
+
+  function buildWrongMarkdown(b, qs, chs, ansMap, now) {
+    var data = collectWrongGroups(qs, chs, ansMap);
+    var typeSummary = formatTypeSummary(data.byType);
+    var lines = [
+      '# 《' + bookDisplayTitle(b) + '》错题本',
+      '',
+      '- 导出日期：' + formatDate(now),
+      '- 错题数量：共 ' + data.total + ' 题' + (typeSummary ? '（' + typeSummary + '）' : ''),
+      ''
+    ];
+    var no = 0;
+    data.groups.forEach(function (g) {
+      lines.push('## ' + g.title + '（' + g.items.length + ' 题）');
+      lines.push('');
+      g.items.forEach(function (item) {
+        no++;
+        var q = item.q;
+        var head = '### ' + no + '. [' + (TYPE_NAME[q.type] || q.type) + ']';
+        if (q.section) head += ' ' + q.section;
+        if (q.difficulty) head += ' · 难度 ' + q.difficulty;
+        lines.push(head);
+        lines.push('');
+        lines.push(mdSafeStem(q));
+        var opts = formatOptionsList(q);
+        if (opts.length) {
+          lines.push('');
+          opts.forEach(function (o) {
+            lines.push('- ' + o.prefix + ' ' + mdIndentLines(o.text));
+          });
+        }
+        lines.push('');
+        lines.push(mdQuoteItem('你的作答', formatChosen(q, item.rec)));
+        lines.push(mdQuoteItem('参考答案', answerText(q)));
+        if (q.explain) lines.push(mdQuoteItem('解析', q.explain));
+        var src = formatSource(q);
+        lines.push(mdQuoteItem('教材出处', src.label));
+        if (src.quote) lines.push(mdQuoteItem('原文依据', src.quote));
+        lines.push('');
+      });
+    });
+    return lines.join('\n');
+  }
+
+  function buildWrongPrintHtml(b, qs, chs, ansMap, now) {
+    var data = collectWrongGroups(qs, chs, ansMap);
+    var typeSummary = formatTypeSummary(data.byType);
+    var out = [
+      '<header class="wp-print-header">',
+      '  <h1 class="wp-print-title">《' + esc(bookDisplayTitle(b)) + '》错题本</h1>',
+      '  <div class="wp-print-meta">',
+      '    <span>导出日期：' + esc(formatDate(now)) + '</span>',
+      '    <span>共 ' + data.total + ' 题' + (typeSummary ? '（' + esc(typeSummary) + '）' : '') + '</span>',
+      '  </div>',
+      '</header>'
+    ];
+    var no = 0;
+    data.groups.forEach(function (g) {
+      out.push('<section class="wp-print-chapter">');
+      out.push('  <h2 class="wp-print-chapter-title">' + esc(g.title) + '（' + g.items.length + ' 题）</h2>');
+      g.items.forEach(function (item) {
+        no++;
+        var q = item.q;
+        var opts = formatOptionsList(q);
+        var src = formatSource(q);
+        out.push('  <article class="wp-print-q">');
+        out.push('    <div class="wp-print-q-meta">' +
+          '<span class="wp-print-no">#' + no + '</span>' +
+          '<span class="wp-print-type">' + esc(TYPE_NAME[q.type] || q.type) + '</span>' +
+          (q.section ? '<span class="wp-print-sec">' + esc(q.section) + '</span>' : '') +
+          (q.difficulty ? '<span class="wp-print-diff">难度 ' + esc(q.difficulty) + '</span>' : '') +
+          '</div>');
+        out.push('    <div class="wp-print-stem">' + esc(q.stem || '') + '</div>');
+        if (opts.length) {
+          out.push('    <ul class="wp-print-opts">');
+          opts.forEach(function (o) {
+            out.push('      <li><strong>' + esc(o.prefix) + '</strong> ' + esc(o.text) + '</li>');
+          });
+          out.push('    </ul>');
+        }
+        out.push('    <div class="wp-print-detail">');
+        out.push('      <div class="wp-print-row wp-print-chosen"><strong>你的作答：</strong>' + esc(formatChosen(q, item.rec)) + '</div>');
+        out.push('      <div class="wp-print-row wp-print-answer"><strong>参考答案：</strong>' + esc(answerText(q)) + '</div>');
+        if (q.explain) {
+          out.push('      <div class="wp-print-row wp-print-explain"><strong>解析：</strong>' + esc(q.explain) + '</div>');
+        }
+        out.push('      <div class="wp-print-source"><strong>教材出处：</strong>' + esc(src.label) + '</div>');
+        if (src.quote) {
+          out.push('      <blockquote class="wp-print-quote">原文依据：' + esc(src.quote) + '</blockquote>');
+        }
+        out.push('    </div>');
+        out.push('  </article>');
+      });
+      out.push('</section>');
+    });
+    return out.join('\n');
+  }
+
+  function exportWrongMarkdown() {
+    var data = collectWrongGroups(questions, chapters, answerMap);
+    if (!data.total) { toast('还没有错题可导出'); return; }
+    var now = new Date();
+    var md = buildWrongMarkdown(bank, questions, chapters, answerMap, now);
+    var filename = buildExportFilename(bank, 'md', now);
+    var blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    toast('已导出 Markdown 错题本（' + data.total + ' 题）');
+  }
+
+  function exportWrongPdf() {
+    var data = collectWrongGroups(questions, chapters, answerMap);
+    if (!data.total) { toast('还没有错题可导出'); return; }
+    if (!els.wrongPrintSheet) { toast('页面缺少打印区域'); return; }
+    if (activePrintCleanup) activePrintCleanup();
+    var now = new Date();
+    var prevTitle = document.title;
+    var cleaned = false;
+    function cleanup() {
+      if (cleaned) return;
+      cleaned = true;
+      window.removeEventListener('afterprint', cleanup);
+      document.title = prevTitle;
+      document.documentElement.classList.remove('is-printing-wrong');
+      document.body.classList.remove('is-printing-wrong');
+      els.wrongPrintSheet.innerHTML = '';
+      els.wrongPrintSheet.setAttribute('aria-hidden', 'true');
+      if (activePrintCleanup === cleanup) activePrintCleanup = null;
+    }
+    activePrintCleanup = cleanup;
+    els.wrongPrintSheet.innerHTML = buildWrongPrintHtml(bank, questions, chapters, answerMap, now);
+    els.wrongPrintSheet.setAttribute('aria-hidden', 'false');
+    document.title = buildExportFilename(bank, '', now);
+    document.documentElement.classList.add('is-printing-wrong');
+    document.body.classList.add('is-printing-wrong');
+    window.addEventListener('afterprint', cleanup);
+    try {
+      window.print();
+    } catch (e) {
+      cleanup();
+      toast('无法打开打印窗口');
+    }
+  }
+
+  window.__WRONG_EXPORT__ = {
+    sanitizeFilename: sanitizeFilename,
+    formatDate: formatDate,
+    buildExportFilename: buildExportFilename,
+    collectWrongGroups: collectWrongGroups,
+    formatChosen: formatChosen,
+    formatSource: formatSource,
+    buildWrongMarkdown: buildWrongMarkdown,
+    buildWrongPrintHtml: buildWrongPrintHtml
+  };
 
   load();
 })();

@@ -33,6 +33,7 @@
     wrongPanel: document.getElementById('wrongPanel'),
     wrongList: document.getElementById('wrongList'),
     wpClose: document.getElementById('wpClose'),
+    redoWrongBtn: document.getElementById('redoWrongBtn'),
     exportMdBtn: document.getElementById('exportMdBtn'),
     exportPdfBtn: document.getElementById('exportPdfBtn'),
     wrongPrintSheet: document.getElementById('wrongPrintSheet')
@@ -42,6 +43,7 @@
   var questions = [];
   var chapters = [];
   var answerMap = {};
+  var redoSet = Object.create(null); // qid -> 1（处于单题/本轮空白重做态，不提前删错题）
   var view = [];
   var idx = 0;
   var submitted = false;
@@ -134,18 +136,23 @@
         api('/api/practice/' + encodeURIComponent(qid) + '?bookId=' + encodeURIComponent(bookId), { method: 'DELETE' }).catch(function () {});
       });
       answerMap = {};
+      redoSet = Object.create(null);
       renderWrong();
       rebuild(true);
     });
     els.wrongBtn.addEventListener('click', function () { els.wrongPanel.classList.toggle('hidden'); renderWrong(); });
     els.wpClose.addEventListener('click', function () { els.wrongPanel.classList.add('hidden'); });
+    if (els.redoWrongBtn) els.redoWrongBtn.addEventListener('click', startWrongRedoSession);
     if (els.exportMdBtn) els.exportMdBtn.addEventListener('click', exportWrongMarkdown);
     if (els.exportPdfBtn) els.exportPdfBtn.addEventListener('click', exportWrongPdf);
     els.prevBtn.addEventListener('click', function () { go(idx - 1); });
     els.nextBtn.addEventListener('click', function () { go(idx + 1); });
     document.addEventListener('keydown', function (e) {
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) {
-        if (e.key === 'Enter' && e.target.classList.contains('blank-input')) { e.preventDefault(); submitCurrent(); }
+        if (e.key === 'Enter' && e.target.classList.contains('blank-input')) {
+          e.preventDefault();
+          if (submitted) go(idx + 1); else submitCurrent();
+        }
         return;
       }
       if (e.key === 'ArrowLeft') { e.preventDefault(); go(idx - 1); }
@@ -174,9 +181,38 @@
       if (mode === 'wrong' && !(rec && !rec.correct)) return false;
       return true;
     });
-    if (resetIndex) idx = 0;
+    if (resetIndex) {
+      idx = 0;
+      redoSet = Object.create(null);
+      if (mode === 'wrong') {
+        view.forEach(function (q) { redoSet[q.id] = 1; });
+      }
+    }
     if (idx >= view.length) idx = Math.max(0, view.length - 1);
     render();
+  }
+
+  function startRedo(q) {
+    if (!q) return;
+    redoSet[q.id] = 1;
+    render();
+  }
+
+  function cancelRedo(q) {
+    if (!q) return;
+    delete redoSet[q.id];
+    render();
+  }
+
+  function startWrongRedoSession() {
+    var hasWrong = questions.some(function (q) { return answerMap[q.id] && !answerMap[q.id].correct; });
+    if (!hasWrong) { toast('还没有错题可重做'); return; }
+    onlySuspect = false;
+    els.chapterSel.value = '';
+    els.typeSel.value = '';
+    els.modeSel.value = 'wrong';
+    els.wrongPanel.classList.add('hidden');
+    rebuild(true);
   }
 
   function go(n) {
@@ -198,7 +234,7 @@
 
     if (!view.length) {
       els.qMeta.textContent = '没有符合条件的题目';
-      els.qStem.textContent = '换个筛选条件试试。';
+      els.qStem.textContent = els.modeSel.value === 'wrong' ? '还没有错题，继续保持。' : '换个筛选条件试试。';
       els.qType.textContent = '';
       els.qChapter.textContent = '';
       els.qDiff.textContent = '';
@@ -217,13 +253,15 @@
     renderSourceBadge(q);
 
     var prev = answerMap[q.id];
-    if (q.type === 'choice') renderChoice(q, prev);
-    else if (q.type === 'multi') renderMulti(q, prev);
-    else if (q.type === 'judge') renderJudge(q, prev);
-    else if (q.type === 'blank') renderBlank(q, prev);
-    else renderOpen(q, prev);
-    if (prev) showFeedback(q, !!prev.correct, prev.chosen);
-    renderActions(q, prev);
+    var effectivePrev = (prev && !redoSet[q.id]) ? prev : null;
+    submitted = !!effectivePrev;
+    if (q.type === 'choice') renderChoice(q, effectivePrev);
+    else if (q.type === 'multi') renderMulti(q, effectivePrev);
+    else if (q.type === 'judge') renderJudge(q, effectivePrev);
+    else if (q.type === 'blank') renderBlank(q, effectivePrev);
+    else renderOpen(q, effectivePrev);
+    if (effectivePrev) showFeedback(q, !!effectivePrev.correct, effectivePrev.chosen);
+    renderActions(q, effectivePrev, !!prev);
     updateStats();
   }
 
@@ -341,6 +379,17 @@
 
   function renderBlank(q, prev) {
     var n = blankCount(q);
+    var vals = null;
+    if (prev && Array.isArray(prev.chosen)) {
+      vals = prev.chosen;
+    } else if (prev && typeof prev.chosen === 'string' && prev.chosen) {
+      if (n > 1) {
+        var sp = prev.chosen.split(',');
+        vals = sp.length === n ? sp : [prev.chosen];
+      } else {
+        vals = [prev.chosen];
+      }
+    }
     var box = document.createElement('div');
     box.className = 'q-blanks';
     for (var i = 0; i < n; i++) {
@@ -352,7 +401,8 @@
       inp.type = 'text';
       inp.autocomplete = 'off';
       inp.placeholder = '填这里';
-      if (prev && Array.isArray(prev.chosen)) inp.value = prev.chosen[i] || '';
+      if (vals && vals[i] != null) inp.value = vals[i];
+      if (prev) inp.readOnly = true;
       row.appendChild(inp);
       blankInputs.push(inp);
       box.appendChild(row);
@@ -366,19 +416,37 @@
     box.rows = 4;
     box.placeholder = '可以先在这里写自己的答案，再点「看答案」对照（不判分，自评）';
     if (prev && typeof prev.chosen === 'string') box.value = prev.chosen;
+    if (prev) box.readOnly = true;
     els.qBody.appendChild(box);
   }
 
-  function renderActions(q, prev) {
+  function renderActions(q, prev, hasHistory) {
     els.qActions.innerHTML = '';
     var open = q.type === 'term' || q.type === 'short';
     if (!prev) {
       var b = document.createElement('button');
       b.className = 'btn primary';
+      b.type = 'button';
       b.textContent = open ? '看答案 · 自评' : '提交答案';
       b.addEventListener('click', function () { open ? revealAndGrade(q) : submitCurrent(); });
       els.qActions.appendChild(b);
+      if (hasHistory) {
+        var c = document.createElement('button');
+        c.className = 'btn';
+        c.id = 'cancelRedoBtn';
+        c.type = 'button';
+        c.textContent = '取消重做';
+        c.addEventListener('click', function () { cancelRedo(q); });
+        els.qActions.appendChild(c);
+      }
     } else {
+      var r = document.createElement('button');
+      r.className = 'btn';
+      r.id = 'redoBtn';
+      r.type = 'button';
+      r.textContent = '重做本题';
+      r.addEventListener('click', function () { startRedo(q); });
+      els.qActions.appendChild(r);
       if (!sourceNeedsReview(q)) {
         var w = document.createElement('a');
         w.className = 'btn';
@@ -390,6 +458,7 @@
       }
       var n = document.createElement('button');
       n.className = 'btn primary';
+      n.type = 'button';
       n.textContent = idx + 1 < view.length ? '下一题 →' : '已是最后一题';
       n.disabled = idx + 1 >= view.length;
       n.addEventListener('click', function () { go(idx + 1); });
@@ -663,6 +732,7 @@
 
   function finish(q, ok, chosen) {
     submitted = true;
+    delete redoSet[q.id];
     answerMap[q.id] = { correct: !!ok, chosen: chosen, at: Date.now() };
     api('/api/practice', {
       method: 'POST',
@@ -672,8 +742,13 @@
     if (q.type === 'choice' && ok !== undefined) markChoice(String(chosen || ''), q.answer);
     else if (q.type === 'multi' && ok !== undefined) markMulti(String(chosen || ''), q.answer);
     else if (q.type === 'judge' && ok !== undefined) markJudge(String(chosen || ''), q.answer);
+    else if (q.type === 'blank') blankInputs.forEach(function (inp) { inp.readOnly = true; });
+    else {
+      var notes = els.qBody.querySelector('.q-notes');
+      if (notes) notes.readOnly = true;
+    }
     showFeedback(q, !!ok, chosen);
-    renderActions(q, answerMap[q.id]);
+    renderActions(q, answerMap[q.id], true);
     renderWrong();
     updateStats();
   }
@@ -714,10 +789,10 @@
   }
 
   function updateStats() {
-    var done = view.filter(function (q) { return answerMap[q.id]; }).length;
+    var done = view.filter(function (q) { return answerMap[q.id] && !redoSet[q.id]; }).length;
     var pct = view.length ? Math.round((done / view.length) * 100) : 0;
     els.qBarFill.style.width = pct + '%';
-    var right = view.filter(function (q) { return (answerMap[q.id] || {}).correct; }).length;
+    var right = view.filter(function (q) { return (answerMap[q.id] || {}).correct && !redoSet[q.id]; }).length;
     els.qMeta.textContent = '本组 ' + view.length + ' 题 · 已做 ' + done + ' · 正确 ' + right + (done ? '（' + Math.round((right / done) * 100) + '%）' : '');
     els.prevBtn.disabled = idx <= 0;
     els.nextBtn.disabled = idx >= view.length - 1;
@@ -727,6 +802,10 @@
     var wrong = questions.filter(function (q) { return answerMap[q.id] && !answerMap[q.id].correct; });
     els.wrongCount.textContent = String(wrong.length);
     var noWrong = !wrong.length;
+    if (els.redoWrongBtn) {
+      els.redoWrongBtn.disabled = noWrong;
+      els.redoWrongBtn.title = noWrong ? '暂无错题可重做' : '把当前书全部错题单独拿出来空白重做';
+    }
     if (els.exportMdBtn) {
       els.exportMdBtn.disabled = noWrong;
       els.exportMdBtn.title = noWrong ? '暂无错题可导出' : '导出当前书全部错题为 Markdown 文件';

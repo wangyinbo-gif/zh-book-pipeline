@@ -44,7 +44,10 @@
 
     <aside class="wrong-panel hidden" id="wrongPanel">
       <div class="wp-head"><h3>错题本</h3><button class="btn" id="wpClose">关闭</button></div>
-      <p class="wp-tip">做错的题会记在这里，点一条跳回那题；答对后自动移出。</p>
+      <p class="wp-tip">做错的题会记在这里，点一条跳回查看或单独重做，也可一键重做全部错题；答对后自动移出。</p>
+      <div class="wp-redo-wrap">
+        <button class="btn primary" id="redoWrongBtn" type="button" disabled>重做错题</button>
+      </div>
       <div class="wp-actions">
         <button class="btn" id="exportMdBtn" type="button" disabled>导出 MD</button>
         <button class="btn" id="exportPdfBtn" type="button" disabled>导出 PDF</button>

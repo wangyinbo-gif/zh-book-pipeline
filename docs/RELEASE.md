@@ -45,7 +45,7 @@ gh run list --commit "$(git rev-parse vX.Y.Z^{commit})" --limit 20
 覆盖（`tools/release_verify.py` 一次跑完）：
 
 1. `tools/*.py` 全量语法检查（与 CI 的 compile 步同款）
-2. `python -m unittest discover -s tools -p "test_*.py"`（248 项，skip 9：8 项错题本导出 E2E 需本地 playwright、1 项既有条件跳过）
+2. `python -m unittest discover -s tools -p "test_*.py"`（275 项，skip 13：12 项错题本 E2E（导出 8 + 重做 4）需本地 playwright、1 项既有条件跳过）
 3. `node tools/test_server_security.js`（R1–R24，171 断言）
 4. `node tools/test_chapter_anchors.js`（章锚 42 断言，含服务端与阅读器同用例）
 5. `python tools/export_offline.py --demo` → `verify_offline.py --dir`（干净环境样书 5 项检查）
